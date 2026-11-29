@@ -203,7 +203,7 @@ body.homeMode{overflow:hidden}
 /* ---------- estado ---------- */
 const S={vehicles:[],fills:[],expenses:[],stations:[],mapFs:false,mapMode:"st",tripId:null,histFilter:"all",sel:"all",tab:"home",mode:"loading",note:"",ready:false,cons:"l100"};
 let PREF_REF=null;
-const WEB_BUILD="29/11/2026 15:21"; /* fecha de publicación de la versión web */
+const WEB_BUILD="29/11/2026 16:05"; /* fecha de publicación de la versión web */
 const ACCENTS={naranja:{n:"Naranja",l:"#e8890c",d:"#f5a524",ol:"#1a1200",od:"#1a1200"},azul:{n:"Azul",l:"#2563eb",d:"#60a5fa",ol:"#ffffff",od:"#0b1220"},
   verde:{n:"Verde",l:"#16a34a",d:"#4ade80",ol:"#ffffff",od:"#05210f"},violeta:{n:"Violeta",l:"#7c3aed",d:"#a78bfa",ol:"#ffffff",od:"#140a2e"},
   rojo:{n:"Rojo",l:"#dc2626",d:"#f87171",ol:"#ffffff",od:"#2a0808"},turquesa:{n:"Turquesa",l:"#0d9488",d:"#2dd4bf",ol:"#ffffff",od:"#04211e"}};
@@ -284,7 +284,22 @@ let FS=null,tIdxCol=null,tPtsCol=null,devCol=null,phCol=null,DEV_MARKERS={};
 S.devices=[];S.rtrips=[];S.cloud=false;S.online=false;
 const cloudOK=()=>!!((APP||IS_PANEL)&&FB_CFG.apiKey);
 function saveCloud(){try{if(CLOUD)localStorage.setItem("miscargas_cloud",JSON.stringify(CLOUD));else localStorage.removeItem("miscargas_cloud");}catch(e){}}
-function devId(){let d=null;try{d=localStorage.getItem("miscargas_dev");if(!d){d="d"+uid()+uid().slice(-4);localStorage.setItem("miscargas_dev",d);}}catch(e){d=d||"d"+uid();}return d;}
+/* cada teléfono/tablet tiene su propio id (Android ID): no se copia al restaurar un respaldo en otro equipo */
+function devId(){try{const a=APP&&APP.deviceId?APP.deviceId():"";if(a)return "a"+a;}catch(e){}
+  let d=null;try{d=localStorage.getItem("miscargas_dev");if(!d){d=(IS_PANEL?"p":"d")+uid()+uid().slice(-4);localStorage.setItem("miscargas_dev",d);}}catch(e){d=d||"d"+uid();}return d;}
+const nameKey=n=>String(n||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/ /g,"_");
+/* el primero que usa un nombre se lo queda: nadie más en el grupo puede usarlo */
+async function claimName(name){name=String(name||"").trim();const key=nameKey(name);if(!key)throw new Error("Escribí tu nombre.");
+  const root=FS.doc("families/"+CLOUD.fam);const ref=root.collection("names").doc(key);
+  await FS.runTransaction(async tx=>{const d=await tx.get(ref);
+    if(d.exists&&d.data().dev!==CLOUD.dev)throw new Error(`“${d.data().name}” ya lo usa otro dispositivo del grupo. Elegí otro nombre.`);
+    tx.set(ref,{name,dev:CLOUD.dev,t:Date.now()});});
+  const old=CLOUD.nameKey;
+  if(old&&old!==key)root.collection("names").doc(old).get().then(d=>{if(d.exists&&d.data().dev===CLOUD.dev)d.ref.delete();}).catch(()=>{});
+  CLOUD.name=name;CLOUD.nameKey=key;saveCloud();
+  root.collection("devices").doc(CLOUD.dev).set({name},{merge:true}).catch(()=>{});
+  cloudToNative();}
+async function sha256(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");}
 const CODE_AB="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function famCode(){const a=new Uint8Array(16);crypto.getRandomValues(a);return Array.from(a,x=>CODE_AB[x%32]).join("");}
 const normCode=c=>String(c||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
@@ -306,12 +321,18 @@ async function fbStart(){
   return u;}
 function cloudToNative(){if(!APP||!APP.setCloud)return;
   if(!CLOUD){try{APP.setCloud("");}catch(e){}return;}
+  if(!CLOUD.name)return; /* sin nombre propio todavía no informa nada */
   const u=window.firebase&&firebase.auth().currentUser;if(!u)return;
   try{APP.setCloud(JSON.stringify({apiKey:FB_CFG.apiKey,projectId:FB_CFG.projectId,fam:CLOUD.fam,dev:CLOUD.dev,name:CLOUD.name,share:CLOUD.share!==false,refreshToken:u.refreshToken}));}catch(e){}}
 async function initCloud(){
   try{await fbStart();}catch(e){S.note="No se pudo iniciar el grupo online: "+e.message;return false;}
   S.cloud=true;S.mode="db";DB=FS;
   const root=FS.doc("families/"+CLOUD.fam);
+  if(!CLOUD.panel&&CLOUD.dev!==devId()){
+    /* los datos del grupo vinieron de otro equipo (respaldo) o es la versión anterior: este dispositivo elige su propio nombre */
+    const old=CLOUD.dev;CLOUD.dev=devId();CLOUD.name="";CLOUD.nameKey="";saveCloud();
+    try{if(APP&&APP.setCloud)APP.setCloud("");}catch(e){}
+    if(old)root.collection("devices").doc(old).delete().catch(()=>{});}
   listenCols(root);
   tIdxCol=root.collection("trips");tPtsCol=root.collection("tripPts");devCol=root.collection("devices");phCol=root.collection("photos");
   let firstT=true;
@@ -322,6 +343,7 @@ async function initCloud(){
     if(S.tab==="map"&&S.mapMode==="trips"&&!$("#ov").classList.contains("show"))render();},()=>{});
   devCol.onSnapshot(s=>{S.devices=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(S.tab==="map"&&S.mapMode==="dev")refreshDevices();},()=>{});
   cloudToNative();try{firebase.auth().onIdTokenChanged(()=>cloudToNative());}catch(e){}
+  if(!CLOUD.panel)setTimeout(ensureName,1200);
   try{if(APP.reportLocationNow)APP.reportLocationNow();}catch(e){}
   setInterval(()=>{syncTrips();try{if(APP.reportLocationNow&&document.visibilityState==="visible")APP.reportLocationNow();}catch(e){}},5*60000);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){try{APP.reportLocationNow();}catch(e){}}});
@@ -342,14 +364,26 @@ async function cloudUpload(root,onProg){
 async function cloudCreate(name,msg){
   await fbStart();const fam=famCode();const root=FS.doc("families/"+fam);
   msg("Creando el grupo…");await root.set({createdAt:Date.now(),createdBy:name,app:"miscargas"});
+  const prev=CLOUD;CLOUD={fam,name:"",dev:devId(),share:true};try{await claimName(name);}catch(e){CLOUD=prev;throw e;}
   await cloudUpload(root,t=>msg("Subiendo: "+t));
-  CLOUD={fam,name,dev:devId(),share:true};saveCloud();lsSave();msg("¡Listo!");setTimeout(()=>location.reload(),600);}
+  saveCloud();lsSave();msg("¡Listo!");setTimeout(()=>location.reload(),600);}
 async function cloudJoin(code,name,upload,msg){
   const fam=normCode(code);if(fam.length!==16)throw new Error("El código tiene 16 letras y números (ej: ABCD-EFGH-JKLM-NPQR).");
   msg("Conectando…");await fbStart();
   const d=await FS.doc("families/"+fam).get({source:"server"});if(!d.exists)throw new Error("No existe un grupo con ese código.");
+  const prev=CLOUD;CLOUD={fam,name:"",dev:devId(),share:true};
+  try{await claimName(name);}catch(e){CLOUD=prev;throw e;}
   if(upload)await cloudUpload(FS.doc("families/"+fam),t=>msg("Subiendo: "+t));
-  CLOUD={fam,name,dev:devId(),share:true};saveCloud();msg("¡Listo!");setTimeout(()=>location.reload(),600);}
+  saveCloud();msg("¡Listo!");setTimeout(()=>location.reload(),600);}
+/* panel de la PC: código del grupo + clave de administrador (la primera vez se crea) */
+async function panelLogin2(code,pin,msg){const fam=normCode(code);if(fam.length!==16)throw new Error("El código tiene 16 letras y números.");
+  if(String(pin||"").length<4)throw new Error("La clave tiene que tener al menos 4 caracteres.");
+  msg("Conectando…");await fbStart();const ref=FS.doc("families/"+fam);const d=await ref.get({source:"server"});
+  if(!d.exists)throw new Error("No existe un grupo con ese código.");
+  const h=await sha256(fam+":"+pin);const cur=d.data().adminPin;
+  if(!cur){await ref.set({adminPin:h},{merge:true});msg("Clave del panel creada.");}
+  else if(cur!==h)throw new Error("Clave de administrador incorrecta.");
+  CLOUD={fam,name:"Panel PC",dev:devId(),share:false,panel:true};saveCloud();msg("¡Listo!");setTimeout(()=>location.reload(),500);}
 function cloudLeave(){confirmBox("¿Desconectar este dispositivo del grupo? Los datos del grupo no se borran; en este dispositivo queda una copia para seguir usándola sin conexión.").then(ok=>{if(!ok)return;
   lsSave();if(devCol&&CLOUD)devCol.doc(CLOUD.dev).delete().catch(()=>{});CLOUD=null;saveCloud();cloudToNative();setTimeout(()=>location.reload(),400);});}
 function cloudCard(){if(!cloudOK())return"";
@@ -359,23 +393,43 @@ function cloudCard(){if(!cloudOK())return"";
     ${apkLink()?`<button class="btn sec full" style="margin-top:8px" data-act="shareApk">📲 Pasar la app a otro dispositivo</button>`:""}</div>`;
   return `<div class="card"><h2>☁️ Compartir online</h2>
     <div class="cfgrow"><span>Estado</span><b>${S.online?"🟢 Online":"🟠 Sin señal (se sincroniza al volver)"}</b></div>
-    <div class="cfgrow"><span>Este dispositivo</span><span style="display:flex;gap:6px;align-items:center"><b>${esc(CLOUD.name||"")}</b><button class="btn sec sm" data-act="cloudName">✏️</button></span></div>
+    ${CLOUD.panel?`<div class="cfgrow"><span>Acceso</span><b>🖥️ Panel de administrador</b></div>`:`<div class="cfgrow"><span>Este dispositivo</span><span style="display:flex;gap:6px;align-items:center"><b>${esc(CLOUD.name||"(sin nombre)")}</b><button class="btn sec sm" data-act="cloudName">✏️</button></span></div>`}
     <div class="cfgrow"><span>Código del grupo</span><b style="font-family:monospace;letter-spacing:.5px">${fmtCode(CLOUD.fam)}</b></div>
-    <div class="toggle" style="margin:8px 0"><div><div style="font-weight:600">Compartir mi ubicación</div><div class="t2">Cada 1 min en movimiento y cada 15 min quieto, aunque la app esté cerrada</div></div><label class="sw"><input type="checkbox" id="cloudShare" ${CLOUD.share!==false?"checked":""}><i></i></label></div>
+    ${CLOUD.panel?"":`<div class="toggle" style="margin:8px 0"><div><div style="font-weight:600">Compartir mi ubicación</div><div class="t2">Cada 1 min en movimiento y cada 15 min quieto, aunque la app esté cerrada</div></div><label class="sw"><input type="checkbox" id="cloudShare" ${CLOUD.share!==false?"checked":""}><i></i></label></div>`}
     <div class="grid2"><button class="btn sm" data-act="cloudInvite">📤 Invitar</button><button class="btn sec sm" data-act="goTab" data-t="devs">👥 Ver ubicaciones</button></div>
-    <button class="btn danger full" style="margin-top:10px" data-act="cloudLeave">Desconectar este dispositivo</button></div>`;}
+    <button class="btn danger full" style="margin-top:10px" data-act="cloudLeave">${CLOUD.panel?"Cerrar sesión del panel":"Desconectar este dispositivo"}</button></div>`;}
+/* cada dispositivo tiene que tener su propio nombre (único en el grupo) */
+async function ensureName(){if(!CLOUD||CLOUD.panel||!FS)return;
+  if(CLOUD.name){try{await claimName(CLOUD.name);return;}catch(e){if(!e||!/ya lo usa/.test(e.message||""))return;CLOUD.name="";saveCloud();nameSheet(e.message);return;}}
+  nameSheet("");}
+function vehOptions(sel,empty){return (empty!=null?`<option value="" ${!sel?"selected":""}>${esc(empty)}</option>`:"")+
+  (S.vehicles.length?`<optgroup label="Vehículos">${S.vehicles.map(v=>`<option value="${esc(v.id)}" ${v.id===sel?"selected":""}>${esc(v.icon||"")} ${esc(v.name)}</option>`).join("")}</optgroup>`:"")+
+  `<optgroup label="Sin vehículo propio">${TRIP_MODES.map(m=>`<option value="${m.id}" ${m.id===sel?"selected":""}>${m.icon} ${esc(m.name)}</option>`).join("")}</optgroup>`;}
+function nameSheet(err){let cur="";try{cur=JSON.parse(APP&&APP.tripStatus?APP.tripStatus():"{}").vehicleId||"";}catch(e){}
+  openSheet(`<h3>¿Quién usa este dispositivo?</h3><form id="nmf" autocomplete="off">
+    <div class="t2" style="margin-bottom:10px">Cada teléfono o tablet del grupo tiene su propio nombre, y no se puede repetir: el primero que lo elige se lo queda. Así se ve en el mapa quién es quién.</div>
+    <label class="f"><span>Tu nombre</span><input name="n" required maxlength="24" placeholder="Ej: Seba, Gloria, Enzo, Facu"></label>
+    <label class="f"><span>¿Con qué te movés normalmente?</span><select name="v">${vehOptions(cur,"— elegí —")}</select>
+      <div class="hint">Si no usás los vehículos de la casa, elegí Transporte público, Vehículo de la empresa o A pie: igual se comparte tu ubicación y tus recorridos quedan separados de los consumos.</div></label>
+    <div class="hint warn" id="nmerr">${esc(err||"")}</div>
+    <div class="actions"><button class="btn" type="submit" id="nmgo">Guardar</button></div></form>`);
+  const F=$("#nmf");F.onsubmit=async e=>{e.preventDefault();$("#nmgo").disabled=true;$("#nmerr").textContent="";
+    try{await claimName(F.n.value);const v=vOrMode(F.v.value);try{if(APP&&APP.setTripPrefs)APP.setTripPrefs(v?v.id:"",v?v.name:"",5);}catch(x){}
+      closeSheet();toast("Listo, "+CLOUD.name);render();}
+    catch(err2){$("#nmgo").disabled=false;$("#nmerr").textContent=!navigator.onLine?"Necesitás internet para elegir el nombre.":(err2.message||"No se pudo");}};}
 function cloudForm(mode){
-  const join=mode==="join";const hasData=S.vehicles.length||S.fills.length;
-  openSheet(`<h3>${join?"Unirme a un grupo":"Crear grupo online"}</h3><form id="cf" autocomplete="off">
-    <label class="f"><span>Tu nombre (así te ven los demás)</span><input name="name" required maxlength="24" value="${esc((CLOUD&&CLOUD.name)||localStorage.getItem("miscargas_name")||"")}" placeholder="Ej: Sebastián, Gloria"></label>
+  const join=mode==="join";const hasData=!IS_PANEL&&(S.vehicles.length||S.fills.length);
+  openSheet(`<h3>${IS_PANEL?"Entrar al panel":join?"Unirme a un grupo":"Crear grupo online"}</h3><form id="cf" autocomplete="off">
+    ${IS_PANEL?`<label class="f"><span>Clave de administrador del panel</span><input name="pin" type="password" required minlength="4" maxlength="32" autocomplete="current-password"><div class="hint">La primera vez que entrás, la clave que pongas queda como clave del panel. Solo vos la sabés.</div></label>`
+    :`<label class="f"><span>Tu nombre (único en el grupo, así te ven los demás)</span><input name="name" required maxlength="24" placeholder="Ej: Seba, Gloria, Enzo, Facu"></label>`}
     ${join?`<label class="f"><span>Código del grupo</span><input name="code" required maxlength="24" style="text-transform:uppercase;font-family:monospace" placeholder="ABCD-EFGH-JKLM-NPQR"></label>
       ${hasData?`<label class="toggle" style="margin-bottom:12px"><div><div style="font-weight:600">Sumar los datos de este dispositivo</div><div class="t2">Dejalo apagado si ya están en el grupo (si no, quedarían repetidos)</div></div><span class="sw"><input type="checkbox" name="up"><i></i></span></label>`:""}`
     :`<div class="t2" style="margin-bottom:12px">Se suben tus ${S.vehicles.length} vehículos, ${S.fills.length} cargas, ${S.expenses.length} gastos, estaciones y fotos. Después compartís el código con quien quieras sumar.</div>`}
     <div class="hint" id="cmsg"></div><div class="hint warn" id="cerr"></div>
     <div class="actions"><button type="button" class="btn sec" data-act="close">Cancelar</button><button class="btn" type="submit" id="cgo">${join?"Unirme":"Crear y subir"}</button></div></form>`);
-  const F=$("#cf");F.onsubmit=async e=>{e.preventDefault();const name=F.name.value.trim();if(!name)return;try{localStorage.setItem("miscargas_name",name);}catch(x){}
+  const F=$("#cf");F.onsubmit=async e=>{e.preventDefault();const name=IS_PANEL?"":F.name.value.trim();if(!IS_PANEL&&!name)return;
     const msg=t=>{$("#cmsg").textContent=t;};$("#cerr").textContent="";$("#cgo").disabled=true;
-    try{if(join)await cloudJoin(F.code.value,name,F.up&&F.up.checked,msg);else await cloudCreate(name,msg);}
+    try{if(IS_PANEL)await panelLogin2(F.code.value,F.pin.value,msg);else if(join)await cloudJoin(F.code.value,name,F.up&&F.up.checked,msg);else await cloudCreate(name,msg);}
     catch(err){$("#cgo").disabled=false;msg("");$("#cerr").textContent=(err&&err.code==="unavailable")||!navigator.onLine?"Sin conexión a internet. Probá de nuevo con señal.":(err&&err.message)||"No se pudo";}};}
 function inviteText(){const l=apkLink();
   return `Te invito a Mis Cargas 🚗⛽\n${l?"1) Bajá e instalá la app: "+l+"\n2) ":"1) "}Abrí ⚙️ → Compartir online → Unirme con un código\nCódigo: ${fmtCode(CLOUD.fam)}`;}
@@ -423,6 +477,9 @@ const FUELS=["Nafta súper","Nafta premium","Diésel","Diésel premium","GNC","E
 const ICONS=["🚗","🚙","🛻","🚐","🚚","🏍️","🛵","🚜"];
 const unit=v=>!v?"L":v.fuel==="GNC"?"m³":v.fuel==="Eléctrico"?"kWh":"L";
 const vById=id=>S.vehicles.find(v=>v.id===id);
+/* para quien no usa los vehículos de la casa: los viajes quedan con este "modo" en lugar de un vehículo */
+const TRIP_MODES=[{id:"_bus",icon:"🚌",name:"Transporte público"},{id:"_work",icon:"🏢",name:"Vehículo de la empresa"},{id:"_walk",icon:"🚶",name:"A pie / otro"}];
+const vOrMode=id=>vById(id)||TRIP_MODES.find(m=>m.id===id);
 /* conceptos de gasto (además del combustible) */
 const CATS=[["service","Service","🛠️"],["aceite","Aceite","🛢️"],["mantenimiento","Mantenimiento","🔧"],["reparacion","Reparación","⚙️"],
   ["neumaticos","Neumáticos","🛞"],["seguro","Seguro","🛡️"],["patente","Patente e impuestos","🧾"],["peaje","Peajes y estacionamiento","🅿️"],
@@ -1265,10 +1322,10 @@ function tripStatusCard(){
   return `<div class="card" ${st.recording?'style="border:2px solid var(--accent)"':""}>
     ${st.recording?`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><div style="font-weight:700">🔴 Grabando viaje${st.source==="auto"?" (automático)":""}</div>
       <div class="t2">Desde las ${hm(st.start)} · ${kmTxt(st.dist)} · ${nf0.format(st.speed||0)} km/h</div></div><button class="btn sm" data-act="tripStop">Terminar</button></div>
-      <label class="f" style="margin:10px 0 0"><span>Vehículo de este viaje</span><select id="tripCurVeh" data-id="${esc(st.id||"")}">${!st.tripVehicleId?`<option value="">— elegir —</option>`:""}${S.vehicles.map(v=>`<option value="${esc(v.id)}" ${v.id===st.tripVehicleId?"selected":""}>${esc(v.icon||"")} ${esc(v.name)}</option>`).join("")}</select></label>`
+      <label class="f" style="margin:10px 0 0"><span>Vehículo de este viaje</span><select id="tripCurVeh" data-id="${esc(st.id||"")}">${vehOptions(st.tripVehicleId,st.tripVehicleId?null:"— elegir —")}</select></label>`
     :`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><div style="font-weight:700">🛣️ Viajes</div><div class="t2">${st.auto?(st.state==="probe"?"🟡 Detectando movimiento…":"🟢 Esperando movimiento: arranca solo a más de 5 km/h"):"Grabación manual"}</div></div><button class="btn sm" data-act="tripStart">▶ Iniciar viaje</button></div>`}
     <div class="toggle" style="margin:12px 0 8px"><div><div style="font-weight:600">Detectar viajes automáticamente</div><div class="t2">Arranca sola apenas superás los 5 km/h (el inicio se toma desde donde estabas parado) y corta cuando te bajás o quedás detenido</div></div><label class="sw"><input type="checkbox" id="tripAuto" ${st.auto?"checked":""}><i></i></label></div>
-    <div class="grid2"><label class="f" style="margin:0"><span>Vehículo por defecto</span><select id="tripVeh">${vs.map(v=>`<option value="${esc(v.id)}" ${v.id===vid?"selected":""}>${esc(v.icon||"")} ${esc(v.name)}</option>`).join("")}</select></label>
+    <div class="grid2"><label class="f" style="margin:0"><span>Me muevo en</span><select id="tripVeh">${vehOptions(st.vehicleId||"",st.vehicleId?null:"— elegí —")}</select></label>
       <label class="f" style="margin:0"><span>Cortar tras detenido</span><select id="tripStopMin">${[3,5,10,15].map(m=>`<option value="${m}" ${m===(st.stopMinutes||5)?"selected":""}>${m} min</option>`).join("")}</select></label></div>
     <label class="f" style="margin:10px 0 0"><span>Detalle del recorrido</span><select id="tripPrec">${[["alta","Alto · curvas muy suaves (más puntos)"],["normal","Normal · recomendado"],["ahorro","Liviano · menos puntos"]].map(([k,l])=>`<option value="${k}" ${k===(st.precision||"normal")?"selected":""}>${l}</option>`).join("")}</select>
       <div class="hint">El GPS se lee cada 1 segundo. Detenido no se guarda nada; en movimiento se guarda un punto en cada curva (cambio de rumbo de ${({alta:8,normal:12,ahorro:20})[st.precision||"normal"]}° o más), cada ${({alta:100,normal:200,ahorro:400})[st.precision||"normal"]} m en recta, o cada ${({alta:15,normal:30,ahorro:60})[st.precision||"normal"]} s. Las velocidades y frenadas se calculan con todas las lecturas.</div></label>
@@ -1298,7 +1355,7 @@ const DOW=["L","M","M","J","V","S","D"];
 const DOW_L=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
 function tripsByDay(list){const m={};for(const t of list){const k=dayKey(t.start);(m[k]=m[k]||[]).push(t);}return m;}
 function dayVehTotals(trips){const o={};for(const t of trips){const k=t.vehicleId||t.vehicleName||"-";const s=t.summary||{};
-  const r=o[k]=o[k]||{v:vById(t.vehicleId),name:t.vehicleName||"Sin vehículo",n:0,dist:0,dur:0};r.n++;r.dist+=s.dist||0;r.dur+=s.dur||((t.end-t.start)/1000)||0;}
+  const r=o[k]=o[k]||{v:vOrMode(t.vehicleId),name:t.vehicleName||"Sin vehículo",n:0,dist:0,dur:0};r.n++;r.dist+=s.dist||0;r.dur+=s.dur||((t.end-t.start)/1000)||0;}
   return Object.values(o).sort((a,b)=>b.dist-a.dist);}
 function tripCalendar(all){
   const byDay=tripsByDay(all);
@@ -1340,7 +1397,7 @@ function viewTripDetail(t){
   ${mapReady()?"":`<div class="card t2">El mapa no está disponible.</div>`}
   <div class="dash">
     <div class="card wide" style="padding:10px 14px"><label class="f" style="margin:0"><span>Vehículo de este viaje (si quedó mal elegido, cambialo acá)</span>
-      <select id="tripDetVeh" data-id="${esc(t.id)}">${!t.vehicleId||!vById(t.vehicleId)?`<option value="">${t.vehicleName?esc(t.vehicleName)+" (no encontrado)":"— sin vehículo —"}</option>`:""}${S.vehicles.map(v=>`<option value="${esc(v.id)}" ${v.id===t.vehicleId?"selected":""}>${esc(v.icon||"")} ${esc(v.name)}</option>`).join("")}</select></label></div>
+      <select id="tripDetVeh" data-id="${esc(t.id)}">${vehOptions(t.vehicleId,!t.vehicleId||!vOrMode(t.vehicleId)?(t.vehicleName?t.vehicleName+" (no encontrado)":"— sin vehículo —"):null)}</select></label></div>
     <div class="kpi"><div class="l">Distancia</div><div class="v">${kmTxt(s.dist)}</div><div class="s">${t.vehicleName?esc(t.vehicleName):""}</div></div>
     <div class="kpi"><div class="l">Duración</div><div class="v">${durTxt(s.dur)}</div><div class="s">En movimiento ${durTxt(s.moving)}</div></div>
     <div class="kpi"><div class="l">Velocidad promedio</div><div class="v">${nf0.format(s.avg||0)} <small style="font-size:13px">km/h</small></div><div class="s">en movimiento</div></div>
@@ -1417,14 +1474,14 @@ function stopTripPoll(){if(_tripPoll)clearInterval(_tripPoll);_tripPoll=null;}
 window.__onTripPerms=()=>{if(S.tab==="map")render();};
 document.addEventListener("change",e=>{
   if(e.target.id==="tripAuto"){try{APP.setAutoTrips(e.target.checked);}catch(err){}setTimeout(render,400);toast(e.target.checked?"Detección automática activada":"Detección automática desactivada");}
-  if(e.target.id==="tripDetVeh"||e.target.id==="tripCurVeh"){const v=vById(e.target.value);if(!v)return;let ok=false;
+  if(e.target.id==="tripDetVeh"||e.target.id==="tripCurVeh"){const v=vOrMode(e.target.value);if(!v)return;let ok=false;
     try{ok=APP.setTripVehicle(e.target.dataset.id,v.id,v.name);}catch(err){}
     if(tIdxCol&&e.target.id==="tripDetVeh"){tIdxCol.doc(e.target.dataset.id).set({id:e.target.dataset.id,vehicleId:v.id,vehicleName:v.name},{merge:true}).catch(()=>{});ok=true;}
     TRIP_CUR=null;TRIPS_CACHE=null;toast(ok?`Viaje asignado a ${v.name}`:"No se pudo cambiar el vehículo");render();return;}
   if(e.target.id==="cloudShare"&&CLOUD){CLOUD.share=e.target.checked;saveCloud();cloudToNative();if(devCol)devCol.doc(CLOUD.dev).set({share:CLOUD.share,name:CLOUD.name},{merge:true}).catch(()=>{});
     toast(CLOUD.share?"Tu ubicación se comparte con el grupo":"Dejaste de compartir tu ubicación");}
   if(e.target.id==="tripPrec"){try{APP.setTripPrecision(e.target.value);}catch(err){}toast("Se aplica desde el próximo viaje");render();}
-  if(e.target.id==="tripVeh"||e.target.id==="tripStopMin"){const v=vById($("#tripVeh").value);try{APP.setTripPrefs(v?v.id:"",v?v.name:"",+$("#tripStopMin").value);}catch(err){}toast("Guardado");}
+  if(e.target.id==="tripVeh"||e.target.id==="tripStopMin"){const v=vOrMode($("#tripVeh").value);try{APP.setTripPrefs(v?v.id:"",v?v.name:"",+$("#tripStopMin").value);}catch(err){}toast("Guardado");}
 });
 
 window.__onBack=function(){
@@ -1446,7 +1503,7 @@ function vehAvatar(v,size){return `<div class="vav" style="width:${size}px;heigh
 /* ---------- inicio sobrio: todo en una pantalla ---------- */
 function panelLogin(){return `<div class="card" style="max-width:520px;margin:40px auto;text-align:center"><div style="font-size:44px">🖥️</div><h2 style="margin:6px 0 4px">Panel de Mis Cargas</h2>
   <p class="t2">Ingresá el código de tu grupo (lo ves en la app del celular: ⚙️ → Compartir online) para ver y editar todo desde la PC.</p>
-  <button class="btn" data-act="cloudJoin" style="margin-top:8px">Conectar con el código</button></div>`;}
+  <button class="btn" data-act="cloudJoin" style="margin-top:8px">Entrar con código y clave</button></div>`;}
 function viewHome(){
   if(IS_PANEL&&!S.cloud)return panelLogin();
   if(!S.vehicles.length)return emptyNoVehicles();
@@ -1783,8 +1840,7 @@ document.addEventListener("click",e=>{
   else if(act==="shareApk"){const l=apkLink();if(APP&&APP.shareText)APP.shareText("Mis Cargas","Instalá Mis Cargas: "+l);else copyText(l).then(()=>toast("Link copiado"));}
   else if(act==="cloudName"){openSheet(`<h3>Tu nombre</h3><form id="nf"><label class="f"><span>Así te ven los demás en el grupo</span><input name="n" required maxlength="24" value="${esc(CLOUD.name||"")}"></label>
     <div class="actions"><button type="button" class="btn sec" data-act="close">Cancelar</button><button class="btn" type="submit">Guardar</button></div></form>`);
-    $("#nf").onsubmit=ev=>{ev.preventDefault();CLOUD.name=ev.target.n.value.trim()||CLOUD.name;saveCloud();try{localStorage.setItem("miscargas_name",CLOUD.name);}catch(x){}cloudToNative();
-      if(devCol)devCol.doc(CLOUD.dev).set({name:CLOUD.name},{merge:true}).catch(()=>{});closeSheet();render();};}
+    $("#nf").onsubmit=async ev=>{ev.preventDefault();try{await claimName(ev.target.n.value);closeSheet();toast("Nombre cambiado");render();}catch(err){toast(err.message||"No se pudo");}};}
   else if(act==="updCheck"){checkUpdate(true);}
   else if(act==="updUrl"){updUrlForm();}
   else if(act==="tripPer"){S.prefs.tripPeriod=a.dataset.p;savePrefs();render();}
