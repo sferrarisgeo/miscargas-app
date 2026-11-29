@@ -26,7 +26,14 @@ h1{font-size:20px;margin:0;letter-spacing:-.01em}
 .chip.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
 main{padding:4px 16px 110px;max-width:640px;margin:0 auto}
 body.panel main,body.panel header{max-width:1180px;margin-left:auto;margin-right:auto}
-body.panel nav{max-width:720px;margin:0 auto 12px;border-radius:18px;border:1px solid var(--line)}
+/* en la PC la barra de secciones va arriba, dentro del encabezado: no tapa nada */
+body.panel header nav{position:static;border:0;border-top:1px solid var(--line);border-radius:0;margin:10px 0 0;padding:6px 0 0;justify-content:flex-start;gap:4px;background:none;flex-wrap:wrap}
+body.panel header nav button{flex-direction:row;gap:6px;font-size:14px;padding:8px 12px;border-radius:10px;min-width:0}
+body.panel header nav button.on{background:var(--card)}
+body.panel header nav button .i{font-size:18px}
+body.panel header nav .plus{margin:0 6px;width:38px;height:38px;font-size:24px;line-height:1;padding:0 0 3px;border:0;box-shadow:none}
+body.panel main{padding-bottom:40px}
+body.panel.homeMode main{height:auto;overflow:visible}
 @media(min-width:900px){body.panel .dash{grid-template-columns:repeat(4,minmax(0,1fr))}body.panel .dash .wide{grid-column:span 4}body.panel .mapwrap{height:64vh}}
 .card{background:var(--card);border-radius:16px;padding:14px;box-shadow:var(--shadow);margin-bottom:12px}
 .card h2{font-size:14px;margin:0 0 10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
@@ -120,7 +127,7 @@ svg text{fill:var(--muted);font-size:10px}
 .catgrid button.on{border-color:var(--accent);background:var(--accent-2);font-weight:600}
 .cbar{height:8px;border-radius:4px;background:var(--card2);overflow:hidden;margin-top:4px}
 .cbar i{display:block;height:100%;background:var(--accent);border-radius:4px}
-.mapwrap{position:relative;height:56vh;min-height:300px;border-radius:16px;overflow:hidden;box-shadow:var(--shadow);background:var(--card2)}
+.mapwrap{isolation:isolate;position:relative;height:56vh;min-height:300px;border-radius:16px;overflow:hidden;box-shadow:var(--shadow);background:var(--card2)}
 .mapwrap.fs{position:fixed;inset:0;height:auto;border-radius:0;z-index:35}
 #map{position:absolute;inset:0}
 .mapctl{position:absolute;z-index:500;display:flex;gap:6px}
@@ -203,7 +210,7 @@ body.homeMode{overflow:hidden}
 /* ---------- estado ---------- */
 const S={vehicles:[],fills:[],expenses:[],stations:[],mapFs:false,mapMode:"st",tripId:null,histFilter:"all",sel:"all",tab:"home",mode:"loading",note:"",ready:false,cons:"l100"};
 let PREF_REF=null;
-const WEB_BUILD="29/11/2026 16:05"; /* fecha de publicación de la versión web */
+const WEB_BUILD="29/11/2026 16:25"; /* fecha de publicación de la versión web */
 const ACCENTS={naranja:{n:"Naranja",l:"#e8890c",d:"#f5a524",ol:"#1a1200",od:"#1a1200"},azul:{n:"Azul",l:"#2563eb",d:"#60a5fa",ol:"#ffffff",od:"#0b1220"},
   verde:{n:"Verde",l:"#16a34a",d:"#4ade80",ol:"#ffffff",od:"#05210f"},violeta:{n:"Violeta",l:"#7c3aed",d:"#a78bfa",ol:"#ffffff",od:"#140a2e"},
   rojo:{n:"Rojo",l:"#dc2626",d:"#f87171",ol:"#ffffff",od:"#2a0808"},turquesa:{n:"Turquesa",l:"#0d9488",d:"#2dd4bf",ol:"#ffffff",od:"#04211e"}};
@@ -779,6 +786,7 @@ function viewCfg(){
     <div class="cfgrow"><span>Meses en gráficos</span>${seg("months",[[6,"6"],[12,"12"],[24,"24"]],p.months)}</div>
     <div class="cfgrow"><span>Indicadores del inicio</span><button class="btn sec sm" data-act="customize">✏️ Personalizar</button></div>
   </div>
+  ${IS_PANEL&&S.cloud?repoCard():""}
   ${cloudCard()}
   <div class="card"><h2>Datos</h2>
     <div class="cfgrow"><span>${S.vehicles.length} vehículos · ${S.fills.length} cargas</span><button class="btn sec sm" data-tab="data">🗂️ Importar / exportar</button></div>
@@ -787,7 +795,7 @@ function viewCfg(){
   <div class="card"><h2>Acerca de</h2>
     <div class="cfgrow"><span>Versión</span><b>${esc(v.version)}</b></div>
     <div class="cfgrow"><span>Compilada el</span><b>${esc(v.build)}</b></div>
-    <div class="cfgrow"><span>Plataforma</span><span class="t2">${v.kind==="Android"?"App Android":"Página web en Claude"}</span></div>
+    <div class="cfgrow"><span>Plataforma</span><span class="t2">${v.kind==="Android"?"App Android":IS_PANEL?"Panel web (PC)":"Página web en Claude"}</span></div>
     ${v.kind==="Android"?`<div class="cfgrow"><span>${UPD?`🆕 Nueva: <b>${esc(UPD.versionName||"")}</b>`:"Actualizaciones"}</span><span style="display:flex;gap:6px">${UPD?`<button class="btn sm" data-act="updNow">Actualizar</button>`:`<button class="btn sec sm" data-act="updCheck">Buscar</button>`}<button class="btn sec sm" data-act="updUrl" aria-label="Links">🔗</button></span></div>`:""}
   </div>`;
 }
@@ -1701,6 +1709,34 @@ function showPhoto(src){const ov=document.createElement("div");ov.className="pho
   ov.onclick=()=>ov.remove();document.body.appendChild(ov);}
 async function viewPhoto(id){const src=await photoGet(id);if(src)showPhoto(src);else toast("La foto no está en este dispositivo");}
 
+/* ---------- panel: versiones de la app y repositorio de descargas (GitHub) ---------- */
+const GH_REPO="sferrarisgeo/miscargas-app";let REPO=null;
+const ghTok=()=>{try{return localStorage.getItem("miscargas_ghtoken")||"";}catch(e){return "";}};
+async function gh(path,opt){opt=opt||{};const r=await fetch("https://api.github.com"+path,{method:opt.method||"GET",body:opt.body?JSON.stringify(opt.body):undefined,
+  headers:Object.assign({Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",Authorization:"Bearer "+ghTok()},opt.body?{"Content-Type":"application/json"}:{})});
+  if(!r.ok){let m="";try{m=(await r.json()).message;}catch(e){}throw new Error("GitHub "+r.status+(m?": "+m:""));}return r.status===204?{}:r.json();}
+async function repoLoad(){if(!ghTok()){REPO={err:"Falta el token de GitHub"};render();return;}
+  try{const rels=await gh("/repos/"+GH_REPO+"/releases?per_page=10");
+    REPO={rels:rels.map(r=>({id:r.id,tag:r.tag_name,name:r.name,draft:r.draft,date:r.published_at||r.created_at}))};}
+  catch(e){REPO={err:e.message};}render();}
+function repoCard(){if(REPO===null)setTimeout(repoLoad,10);const R=REPO||{};
+  const rels=R.rels||[];const open=rels.filter(r=>!r.draft);
+  return `<div class="card"><h2>📦 Versiones de la app</h2>
+    ${!ghTok()?`<div class="t2" style="margin-bottom:8px">Para manejar las versiones desde acá, cargá un token de GitHub con permiso sobre el repositorio <b>miscargas-app</b> (Contents: lectura y escritura). Queda guardado solo en esta computadora.</div>`:""}
+    ${R.err&&ghTok()?`<div class="hint warn" style="margin-bottom:8px">${esc(R.err)}</div>`:""}
+    ${R.rels?`<div class="cfgrow"><span>Descargas</span><b>${open.length?"🌐 Abiertas: "+esc(open[0].name||open[0].tag):"🔒 Cerradas: nadie puede bajar la app"}</b></div>
+      ${rels.map(r=>`<div class="cfgrow"><span>${esc(r.name||r.tag)} <span class="t2">· ${fmtDate(String(r.date).slice(0,10))}</span></span>
+        <span style="display:flex;gap:6px;align-items:center">${r.draft?`<span class="badge gray">oculta</span><button class="btn sm" data-act="relPub" data-id="${r.id}">Publicar</button>`
+        :`<span class="badge">publicada</span><button class="btn sec sm" data-act="relHide" data-id="${r.id}">Ocultar</button>`}</span></div>`).join("")||`<div class="t2">No hay versiones cargadas.</div>`}
+      <div class="grid2" style="margin-top:8px">${open.length?`<button class="btn sec sm" data-act="relCloseAll">🔒 Cerrar todas las descargas</button>`:"<span></span>"}<button class="btn sec sm" data-act="repoReload">↻ Actualizar estado</button></div>
+      <div class="hint">Oculta: el link de descarga no funciona y las apps instaladas no avisan nada (siguen andando igual). Publicada: el link baja esa versión y las apps ofrecen actualizar al abrirse.</div>`:""}
+    <button class="btn sec sm full" style="margin-top:10px" data-act="ghToken">${ghTok()?"🔑 Cambiar token de GitHub":"🔑 Cargar token de GitHub"}</button></div>`;}
+function ghTokenForm(){openSheet(`<h3>Token de GitHub</h3><form id="gtf" autocomplete="off">
+  <label class="f"><span>Token (fine-grained) de github.com → Settings → Developer settings → Personal access tokens</span><input name="t" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+  <div class="hint">Solo con acceso al repositorio miscargas-app y permiso Contents (Read and write). Se guarda únicamente en este navegador; dejalo vacío para borrarlo.</div>
+  <div class="actions"><button type="button" class="btn sec" data-act="close">Cancelar</button><button class="btn" type="submit">Guardar</button></div></form>`);
+  $("#gtf").onsubmit=e=>{e.preventDefault();const t=e.target.t.value.trim();try{if(t)localStorage.setItem("miscargas_ghtoken",t);else localStorage.removeItem("miscargas_ghtoken");}catch(x){}closeSheet();REPO=null;render();};}
+
 /* ---------- aviso de versión nueva ---------- */
 let UPD=null;
 const updUrl=()=>(S.prefs.updateUrl||appVersion().updateUrl||"").trim();
@@ -1711,7 +1747,7 @@ function checkUpdate(manual){
   try{APP.checkUpdate(u);}catch(e){}}
 window.__onUpdate=function(txt){const manual=checkUpdate._manual;checkUpdate._manual=false;
   let j=null;try{j=txt?JSON.parse(txt):null;}catch(e){}
-  if(!j||!j.versionCode){if(manual)toast("No se pudo leer el archivo de versión");return;}
+  if(!j||!j.versionCode){if(manual)toast("No hay actualizaciones disponibles por ahora");return;}
   const mine=appVersion().code||0;
   if(j.versionCode>mine){UPD=j;if(S.tab==="cfg")render();
     if(manual||S.prefs.updSkip!==j.versionCode)updSheet(j);}
@@ -1833,6 +1869,14 @@ document.addEventListener("click",e=>{
   else if(act==="tripKml"){const t=loadTrip(a.dataset.id);if(!t)return;const k=tripKml(t);
     if(APP&&APP.shareFile)APP.shareFile(tripFileName(t,"kml"),k,"application/vnd.google-earth.kml+xml");else saveText(tripFileName(t,"kml"),k,"application/vnd.google-earth.kml+xml");}
   else if(act==="updNow"){doUpdate();}
+  else if(act==="ghToken"){ghTokenForm();}
+  else if(act==="repoReload"){REPO=null;render();}
+  else if(act==="relHide"){const id=a.dataset.id;confirmBox("¿Ocultar esta versión? El link de descarga deja de funcionar para ella y las apps no la van a ofrecer.").then(async ok=>{if(!ok)return;
+    try{await gh("/repos/"+GH_REPO+"/releases/"+id,{method:"PATCH",body:{draft:true}});toast("Versión oculta");}catch(e){toast(e.message);}REPO=null;render();});}
+  else if(act==="relCloseAll"){confirmBox("¿Cerrar todas las descargas? Nadie va a poder bajar la app y las apps instaladas no van a avisar de versiones nuevas.").then(async ok=>{if(!ok)return;
+    try{for(const r of (REPO&&REPO.rels||[]).filter(r=>!r.draft))await gh("/repos/"+GH_REPO+"/releases/"+r.id,{method:"PATCH",body:{draft:true}});toast("Descargas cerradas");}catch(e){toast(e.message);}REPO=null;render();});}
+  else if(act==="relPub"){const id=a.dataset.id;confirmBox("¿Publicar esta versión? Si el repositorio está abierto, las apps la van a ofrecer al abrirse.").then(async ok=>{if(!ok)return;
+    try{await gh("/repos/"+GH_REPO+"/releases/"+id,{method:"PATCH",body:{draft:false,make_latest:"true"}});toast("Versión publicada");}catch(e){toast(e.message);}REPO=null;render();});}
   else if(act==="cloudNew"){cloudForm("new");}
   else if(act==="cloudJoin"){cloudForm("join");}
   else if(act==="cloudLeave"){cloudLeave();}
@@ -1961,7 +2005,7 @@ $("#ov").addEventListener("click",e=>{if(e.target.id==="ov")closeSheet();});
 render();
 init();
 if(APP){const sc=document.createElement("script");sc.src="preload.js";sc.onload=()=>render();document.body.appendChild(sc);}
-if(APP||IS_PANEL){if(IS_PANEL)document.body.classList.add("panel");
+if(APP||IS_PANEL){if(IS_PANEL){document.body.classList.add("panel");const hd=document.querySelector("header"),nv=$("#nav");if(hd&&nv)hd.appendChild(nv);}
   const lc=document.createElement("link");lc.rel="stylesheet";lc.href=IS_PANEL?"https://unpkg.com/leaflet@1.9.4/dist/leaflet.css":"leaflet/leaflet.css";document.head.appendChild(lc);
   const ls=document.createElement("script");ls.src=IS_PANEL?"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js":"leaflet/leaflet.js";ls.onload=()=>{if(S.tab==="map")render();};document.body.appendChild(ls);}
 </script>
