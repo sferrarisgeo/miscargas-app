@@ -156,6 +156,31 @@ svg text{fill:var(--muted);font-size:10px}
 .dpin{position:relative;width:36px;height:36px}
 .dpin b{position:absolute;inset:0;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-size:16px;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.45)}
 .dpin span{position:absolute;left:40px;top:7px;white-space:nowrap;background:#fff;color:#111;font-size:12px;font-weight:700;padding:2px 7px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+/* mapa a pantalla completa en el celular */
+body.mapMode main{padding:0}
+.mapfull{position:fixed;left:0;right:0;top:var(--hh,110px);bottom:var(--nh,74px);z-index:1}
+.mapfull .mapwrap{height:100%!important;min-height:0;border-radius:0;margin:0!important;box-shadow:none}
+.mapbar{position:absolute;left:10px;right:58px;bottom:24px;z-index:600;display:flex;gap:8px;align-items:center}
+.mapbar .seg{flex:none;box-shadow:var(--shadow);background:var(--card)}
+.mapbar .seg button{font-size:18px;padding:8px 10px}
+.mapchoose{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:var(--shadow);font-size:15px;padding:12px 14px}
+.tripcard{position:absolute;left:10px;right:58px;bottom:82px;z-index:600;background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:var(--shadow);display:flex;gap:8px;align-items:center}
+.mappick{position:absolute;left:10px;right:10px;top:64px;z-index:700;margin:0}
+/* PC: lista a la izquierda, mapa a la derecha */
+.mapgrid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:14px;height:calc(100vh - var(--hh,120px) - 28px)}
+.mapgrid.off{grid-template-columns:minmax(0,1fr)}.mapgrid.off .mapside{display:none}
+.mapside{overflow-y:auto;padding-right:4px;min-height:0}
+.sidehead{display:flex;gap:8px;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--bg);padding-bottom:8px;z-index:2}
+.mapmain{position:relative;min-height:0}.mapmain .mapwrap{height:100%!important;margin:0!important}
+.sidebtn{position:absolute;left:12px;top:62px;z-index:600}
+.sidesec{margin-bottom:10px}.sidelbl{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;margin:4px 0 6px}
+.tfchips{display:flex;gap:6px;flex-wrap:wrap}.tfchips .chip{white-space:nowrap}
+.sidedet{padding:10px 14px}.sidedet summary{cursor:pointer;font-weight:700;list-style:none}.sidedet[open] summary{margin-bottom:10px}
+#mapSheet .card{box-shadow:none}
+.licrow{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}.licrow:last-of-type{border-bottom:0}
+.licbtns{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:46%}
+@media(max-width:520px){.licrow{flex-direction:column}.licbtns{max-width:none;justify-content:flex-start}}
+.cfgtabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;padding-bottom:2px}.cfgtabs button{flex:none}
 .tdot.st{background:#16a34a}.tdot.en{background:#111827}.tdot.br{background:#ef4444}.tdot.ac{background:#f59e0b}.tdot.sp{background:#2563eb}
 body.homeMode main{height:calc(100dvh - var(--hh,120px) - var(--nh,74px));overflow:hidden;padding-bottom:8px;display:flex;flex-direction:column}
 body.homeMode{overflow:hidden}
@@ -210,7 +235,7 @@ body.homeMode{overflow:hidden}
 /* ---------- estado ---------- */
 const S={vehicles:[],fills:[],expenses:[],stations:[],mapFs:false,mapMode:"st",tripId:null,histFilter:"all",sel:"all",tab:"home",mode:"loading",note:"",ready:false,cons:"l100"};
 let PREF_REF=null;
-const WEB_BUILD="29/11/2026 16:30"; /* fecha de publicación de la versión web */
+const WEB_BUILD="29/11/2026 17:10"; /* fecha de publicación de la versión web */
 const ACCENTS={naranja:{n:"Naranja",l:"#e8890c",d:"#f5a524",ol:"#1a1200",od:"#1a1200"},azul:{n:"Azul",l:"#2563eb",d:"#60a5fa",ol:"#ffffff",od:"#0b1220"},
   verde:{n:"Verde",l:"#16a34a",d:"#4ade80",ol:"#ffffff",od:"#05210f"},violeta:{n:"Violeta",l:"#7c3aed",d:"#a78bfa",ol:"#ffffff",od:"#140a2e"},
   rojo:{n:"Rojo",l:"#dc2626",d:"#f87171",ol:"#ffffff",od:"#2a0808"},turquesa:{n:"Turquesa",l:"#0d9488",d:"#2dd4bf",ol:"#ffffff",od:"#04211e"}};
@@ -291,10 +316,10 @@ let FS=null,tIdxCol=null,tPtsCol=null,devCol=null,phCol=null,DEV_MARKERS={},FB_U
 S.isAdmin=false;
 /* permisos: cada registro es de quien lo cargó; el administrador puede todo */
 const OWNED={v:1,f:1,e:1,s:1};
-function canEdit(x){if(!S.cloud||S.isAdmin)return true;return !!(x&&x.ownerUid&&x.ownerUid===FB_UID);}
+function canEdit(x){if(!S.cloud||S.isAdmin||S.isSuper)return true;return !!(x&&x.ownerUid&&x.ownerUid===FB_UID);}
 function ownerTxt(x){return S.cloud&&x&&x.ownerName&&x.ownerUid!==FB_UID?` · 👤 ${esc(x.ownerName)}`:"";}
 function denyMsg(x){toast(x&&x.ownerName?`Solo lo puede cambiar ${x.ownerName} o el administrador`:"Solo lo puede cambiar el administrador");}
-async function checkAdmin(){if(!FS||!CLOUD||!FB_UID)return;try{const d=await FS.doc("families/"+CLOUD.fam+"/admins/"+FB_UID).get();S.isAdmin=d.exists;}catch(e){S.isAdmin=false;}render();
+async function checkAdmin(){if(!FS||!CLOUD||!FB_UID)return;if(CLOUD.viewFam)return;try{const d=await FS.doc("families/"+CLOUD.fam+"/admins/"+FB_UID).get();S.isAdmin=d.exists||S.isSuper;}catch(e){S.isAdmin=S.isSuper;}render();
   if(!S.isAdmin&&CLOUD.panel)adminSheet();}
 function adminSheet(){openSheet(`<h3>Modo administrador</h3><form id="adf"><label class="f"><span>Clave de administrador (la misma del panel de la PC)</span><input name="p" type="password" required minlength="4" maxlength="32" autocomplete="current-password"></label>
     <div class="hint">El administrador puede editar y borrar todo lo de todos. Si todavía no hay clave, la que pongas queda como clave del grupo.</div><div class="hint warn" id="aderr"></div>
@@ -356,7 +381,7 @@ function cloudToNative(){if(!APP||!APP.setCloud)return;
 async function initCloud(){
   try{await fbStart();}catch(e){S.note="No se pudo iniciar el grupo online: "+e.message;return false;}
   S.cloud=true;S.mode="db";DB=FS;
-  const root=FS.doc("families/"+CLOUD.fam);
+  const root=FS.doc("families/"+(CLOUD.viewFam||CLOUD.fam));
   if(!CLOUD.panel&&CLOUD.dev!==devId()){
     /* los datos del grupo vinieron de otro equipo (respaldo) o es la versión anterior: este dispositivo elige su propio nombre */
     const old=CLOUD.dev;CLOUD.dev=devId();CLOUD.name="";CLOUD.nameKey="";saveCloud();
@@ -372,14 +397,14 @@ async function initCloud(){
     if(S.tab==="map"&&S.mapMode==="trips"&&!$("#ov").classList.contains("show"))render();},()=>{});
   devCol.onSnapshot(s=>{S.devices=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(S.tab==="map"&&S.mapMode==="dev")refreshDevices();},()=>{});
   cloudToNative();try{firebase.auth().onIdTokenChanged(()=>cloudToNative());}catch(e){}
-  if(!CLOUD.panel)setTimeout(ensureName,1200);
-  setTimeout(checkAdmin,800);
+  if(!CLOUD.panel&&!CLOUD.viewFam)setTimeout(ensureName,1200);
+  setTimeout(checkAdmin,800);setTimeout(checkSuper,900);
   try{if(APP.reportLocationNow)APP.reportLocationNow();}catch(e){}
   setInterval(()=>{syncTrips();try{if(APP.reportLocationNow&&document.visibilityState==="visible")APP.reportLocationNow();}catch(e){}},5*60000);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){try{APP.reportLocationNow();}catch(e){}}});
   return true;}
 let _syncing=false;
-async function syncTrips(){if(!tIdxCol||!APP||!APP.listTrips||_syncing||!CLOUD)return;_syncing=true;
+async function syncTrips(){if(!tIdxCol||!APP||!APP.listTrips||_syncing||!CLOUD||CLOUD.viewFam)return;_syncing=true;
   try{const have=new Set((S.rtrips||[]).map(t=>t.id));let local=[];try{local=JSON.parse(APP.listTrips()||"[]");}catch(e){}
     for(const t of local){if(have.has(t.id))continue;let full=null;try{full=JSON.parse(APP.getTrip(t.id)||"null");}catch(e){}
       if(!full||!(full.pts||[]).length)continue;
@@ -583,10 +608,12 @@ async function init(){
       try{localStorage.setItem("miscargas_prefs",JSON.stringify(S.prefs));localStorage.setItem("miscargas_cons",S.cons);}catch(e){}applyTheme();render();},()=>{});}catch(e){}
     try{PENDING_REF=db.doc("import/mycars");PENDING_REF.onSnapshot(d=>{const x=d.exists&&d.data();S.pending=x&&Array.isArray(x.cars)&&x.cars.length?x.cars:null;render();},()=>{});}catch(e){}
   }else if(cloudOK()&&CLOUD&&CLOUD.fam&&await initCloud()){
+    setTimeout(licInit,2000);
     setTimeout(()=>window.__pullPending&&window.__pullPending(),1500);
     setTimeout(()=>checkUpdate(false),2500);
   }else{
     S.mode="local";lsLoad();S.ready=true;setTimeout(()=>window.__pullPending&&window.__pullPending(),300);
+    if(APP&&FB_CFG.apiKey)setTimeout(licInit,2500);
     if(APP)setTimeout(()=>checkUpdate(false),2500);
     S.note=APP?"":"Modo sin conexión a tu cuenta: los datos se guardan solo en este navegador.";
     render();
@@ -666,13 +693,16 @@ function render(){
   $("#chips").style.display=["home","hist","stats","kpi","tires"].includes(S.tab)?"":"none";
   document.body.classList.toggle("homeMode",S.tab==="home"&&S.ready&&S.vehicles.length>0);
   if(!S.ready){$("#view").innerHTML=`<div class="loading">Cargando tus datos…</div>`;return;}
-  const note=S.note?`<div class="notice">${esc(S.note)}</div>`:"";
+  if(licExpired()){$("#view").innerHTML=licBlock();return;}
+  const note=(S.note?`<div class="notice">${esc(S.note)}</div>`:"")+(CLOUD&&CLOUD.viewFam?`<div class="notice" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>👁️ Estás viendo los datos de <b>${esc(CLOUD.viewName||"otro grupo")}</b></span><button class="btn sm" data-act="viewBack">Volver a mi grupo</button></div>`:"");
   const html=S.tab==="home"?viewHome():S.tab==="kpi"?viewKpi():S.tab==="tires"?viewTires():S.tab==="hist"?viewHist():S.tab==="veh"?viewVeh():S.tab==="data"?viewData():S.tab==="cfg"?viewCfg():S.tab==="map"?viewMap():viewStats();
   $("#view").innerHTML=note+html;
-  if(S.tab==="home")fitHome();
+  if(S.tab==="home"||S.tab==="map")fitHome();
+  document.body.classList.toggle("mapMode",S.tab==="map"&&mapReady()&&!IS_PANEL);
   fillVehPhotos();
   syncCar();
   if(S.tab==="map"&&mapReady())mountMap();else if(MAP){try{MAP.remove();}catch(e){}MAP=null;}
+  const ms=$("#mapSheet");if(ms&&S.tab==="map")ms.innerHTML=mapSidePanel();
 }
 function renderChips(){
   const vs=S.vehicles.slice().sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
@@ -804,7 +834,11 @@ function customizeSheet(){
 function viewCfg(){
   const v=appVersion();const p=S.prefs;const dark=document.documentElement.dataset.theme==="dark";
   const seg=(name,opts,cur)=>`<div class="seg">${opts.map(([val,l])=>`<button data-cfg="${name}" data-val="${val}" class="${String(cur)===String(val)?"on":""}">${l}</button>`).join("")}</div>`;
-  return `<div class="card"><h2>Apariencia</h2>
+  const tabs=[["app","🎨 App"],["group","☁️ Grupo"],["data","🗂️ Datos"],...(S.isSuper?[["admin","🛡️ Admin"]]:[]),["about","ℹ️ Acerca"]];
+  if(!tabs.some(t=>t[0]===S.cfgTab))S.cfgTab="app";
+  const bar=`<div class="seg cfgtabs">${tabs.map(([k,l])=>`<button data-act="cfgTab" data-t="${k}" class="${S.cfgTab===k?"on":""}">${l}</button>`).join("")}</div>`;
+  const T=S.cfgTab;let body="";
+  if(T==="app")body=`<div class="card"><h2>Apariencia</h2>
     <div class="cfgrow"><span>Tema</span>${seg("theme",[["auto","Auto"],["light","Claro"],["dark","Oscuro"]],p.theme)}</div>
     <div class="cfgrow" style="display:block"><div style="margin-bottom:8px">Color</div><div class="swatches">${Object.entries(ACCENTS).map(([k,a])=>`<button data-cfg="accent" data-val="${k}" class="${p.accent===k?"on":""}" style="background:${dark?a.d:a.l}" aria-label="${a.n}" title="${a.n}"></button>`).join("")}</div></div>
   </div>
@@ -812,19 +846,22 @@ function viewCfg(){
     <div class="cfgrow"><span>Unidad de consumo</span>${seg("cons",[["l100","L/100 km"],["kml","km/L"]],S.cons)}</div>
     <div class="cfgrow"><span>Meses en gráficos</span>${seg("months",[[6,"6"],[12,"12"],[24,"24"]],p.months)}</div>
     <div class="cfgrow"><span>Indicadores del inicio</span><button class="btn sec sm" data-act="customize">✏️ Personalizar</button></div>
-  </div>
-  ${IS_PANEL&&S.cloud?repoCard():""}
-  ${cloudCard()}
-  <div class="card"><h2>Datos</h2>
-    <div class="cfgrow"><span>${S.vehicles.length} vehículos · ${S.fills.length} cargas</span><button class="btn sec sm" data-tab="data">🗂️ Importar / exportar</button></div>
+  </div>`;
+  else if(T==="group")body=(cloudCard()||`<div class="card t2">El grupo online funciona en la app Android y en el panel de la PC.</div>`)+shareAppCard();
+  else if(T==="data")body=`<div class="card"><h2>Datos</h2>
+    <div class="cfgrow"><span>${S.vehicles.length} vehículos · ${S.fills.length} cargas · ${S.expenses.length} gastos</span><button class="btn sec sm" data-tab="data">🗂️ Importar / exportar</button></div>
     <div class="cfgrow"><span>Guardado</span><span class="t2">${S.cloud?"Online, compartido con tu grupo":S.mode==="db"?"En tu cuenta de Claude":APP?"En este teléfono":"En este navegador"}</span></div>
-  </div>
-  <div class="card"><h2>Acerca de</h2>
+  </div>`;
+  else if(T==="admin")body=licensesCard()+repoCard();
+  else body=`<div class="card"><h2>Acerca de</h2>
     <div class="cfgrow"><span>Versión</span><b>${esc(v.version)}</b></div>
     <div class="cfgrow"><span>Compilada el</span><b>${esc(v.build)}</b></div>
     <div class="cfgrow"><span>Plataforma</span><span class="t2">${v.kind==="Android"?"App Android":IS_PANEL?"Panel web (PC)":"Página web en Claude"}</span></div>
     ${v.kind==="Android"?`<div class="cfgrow"><span>${UPD?`🆕 Nueva: <b>${esc(UPD.versionName||"")}</b>`:"Actualizaciones"}</span><span style="display:flex;gap:6px">${UPD?`<button class="btn sm" data-act="updNow">Actualizar</button>`:`<button class="btn sec sm" data-act="updCheck">Buscar</button>`}<button class="btn sec sm" data-act="updUrl" aria-label="Links">🔗</button></span></div>`:""}
-  </div>`;
+    ${APP&&!IS_PANEL?`<div class="cfgrow"><span>Licencia de uso</span><b>${S.isSuper?"⭐ Administrador (sin vencimiento)":S.lic?`vence el ${fmtDate(new Date(S.lic.exp).toISOString().slice(0,10))} · ${licDaysLeft()} días`:"—"}</b></div>
+      <div class="cfgrow"><span>ID de este dispositivo</span><span style="display:flex;gap:6px;align-items:center"><b style="font-family:monospace">${esc(devShort())}</b><button class="btn sec sm" data-act="licKey">🔑 Llave</button></span></div>`:""}
+  </div>`+shareAppCard();
+  return bar+body;
 }
 function viewHist(){
   if(!S.vehicles.length)return emptyNoVehicles();
@@ -1154,13 +1191,23 @@ function nativeLocate(){return new Promise((res,rej)=>{
 
 let MAP=null,MAPVIEW=null,MYPOS=null,PICK=null;
 function mapReady(){return !!(window.L&&(APP||IS_PANEL));}
+function modeSegHtml(compact){return `<div class="seg mapmodes">${[["st","⛽","Estaciones"],["trips","🛣️","Viajes"],...(S.cloud?[["dev","👥","Ubicación"]]:[])].map(([k,i,l])=>`<button data-act="mapMode" data-m="${k}" class="${S.mapMode===k?"on":""}" title="${l}">${i}${compact?"":" "+l}</button>`).join("")}</div>`;}
+function mapSidePanel(){if(S.mapMode==="dev"&&S.cloud)return viewDevices();if(S.mapMode==="trips")return tripsPanel();return stationsList();}
+function chooseLabel(){
+  if(S.mapMode==="dev")return `👥 ${S.devices.length} dispositivos`;
+  if(S.mapMode==="st")return `⛽ ${stationList().length} estaciones`;
+  const d=S.calDay?new Date(S.calDay+"T12:00"):null;
+  return `📅 ${S.tfVeh?esc(tfLabel(S.tfVeh)):"Todos"} · ${d?d.getDate()+" "+MONTHS[d.getMonth()]:"últimos viajes"}`;}
 function viewMap(){
-  const modeSeg=`<div class="seg" style="margin-bottom:10px">${[["st","⛽ Estaciones"],["trips","🛣️ Viajes"],...(S.cloud?[["dev","👥 Ubicación"]]:[])].map(([k,l])=>`<button data-act="mapMode" data-m="${k}" class="${S.mapMode===k?"on":""}">${l}</button>`).join("")}</div>`;
-  if(S.mapMode==="dev"&&S.cloud){stopTripPoll();return modeSeg+(mapReady()?mapShell(false):"")+viewDevices();}
-  if(S.mapMode==="trips"){startTripPoll();const showMap=mapReady()&&tripsOK();
-    return modeSeg+(showMap?mapShell(false):"")+viewTrips();}
-  stopTripPoll();
-  return modeSeg+viewStations();
+  if(S.mapMode==="trips")startTripPoll();else stopTripPoll();
+  if(!mapReady())return `<div style="margin-bottom:10px">${modeSegHtml(false)}</div>`+(S.mapMode==="st"?viewStations():mapSidePanel());
+  const pickBar=PICK&&S.mapMode==="st"?`<div class="notice mappick" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>📍 Tocá en el mapa dónde está <b>${esc(PICK.name||"la estación")}</b></span><button class="btn sec sm" data-act="pickCancel">Cancelar</button></div>`:"";
+  if(IS_PANEL)return `<div class="mapgrid${S.sideOff?" off":""}"><aside class="mapside"><div class="sidehead">${modeSegHtml(false)}<button class="btn sec sm" data-act="sideToggle" title="Ocultar panel">⟨</button></div><div id="mapSide">${mapSidePanel()}</div></aside>
+    <div class="mapmain">${pickBar}${mapShell()}${S.sideOff?`<button class="mapbtn sidebtn" data-act="sideToggle" title="Mostrar panel">☰</button>`:""}</div></div>`;
+  let card="";
+  if(S.mapMode==="trips"&&S.tripId){const t=loadTrip(S.tripId);if(t&&t.id){const sm=t.summary||{};
+    card=`<div class="tripcard"><div class="grow"><b>${hm(t.start)} → ${hm(t.end)} · ${kmTxt(sm.dist)}</b><div class="t2">${esc(t.vehicleName||"")} · máx ${nf0.format(sm.max||0)} km/h</div></div><button class="btn sm" data-act="mapSheet">Detalle</button><button class="btn sec sm" data-act="tripBack" aria-label="Cerrar">✕</button></div>`;}}
+  return `<div class="mapfull">${pickBar}${mapShell()}${card}<div class="mapbar">${modeSegHtml(true)}<button class="btn mapchoose" data-act="mapSheet">${chooseLabel()} ▾</button></div></div>`;
 }
 function mapShell(withLayers){return `<div class="mapwrap${S.mapFs?" fs":""}" id="mapWrap" style="margin-bottom:12px"><div id="map"></div>
       <div class="mapctl top-left"><div class="seg"><button data-act="mapLayer" data-l="std" class="${S.prefs.mapLayer!=="sat"?"on":""}">Estándar</button><button data-act="mapLayer" data-l="sat" class="${S.prefs.mapLayer==="sat"?"on":""}">Satélite</button></div></div>
@@ -1173,7 +1220,9 @@ function viewStations(){
       <div class="mapctl top-right"><button class="mapbtn" data-act="mapFs" aria-label="Pantalla completa">${S.mapFs?"✕":"⛶"}</button><button class="mapbtn" data-act="mapMe" aria-label="Mi ubicación">📍</button><button class="mapbtn" data-act="mapFit" aria-label="Ver todas">🔍</button></div>
       ${S.mapFs&&PICK?`<div class="mapctl bottom">${pickBar}</div>`:""}</div>`
     :`<div class="card t2">🗺️ El mapa funciona en la <b>app Android</b> (necesita bajar los mapas de internet). Acá podés ver la lista de estaciones y abrirlas en Google Maps.</div>`;
-  return pickBar+mapHtml+`
+  return pickBar+mapHtml+stationsList();}
+function stationsList(){const list=stationList();const withXY=list.filter(hasXY).length;
+  return `
   <div class="dashbar" style="margin-top:12px"><span class="t2" style="font-weight:600">${list.length} estaciones · ${withXY} con ubicación</span><button class="btn sec sm" data-act="newStation">+ Estación</button></div>
   <div class="card" style="padding:2px 14px">${list.length?list.map(s=>`<div class="row">
     <div class="ico">${hasXY(s)?"📍":"⛽"}</div>
@@ -1201,7 +1250,7 @@ function mountMap(){
   if(S.mapMode==="trips"){
     let bounds=null;
     if(S.tripId){const t=loadTrip(S.tripId);if(t)bounds=drawTripOnMap(MAP,t);}
-    else{const all=tripIndex();const day=S.calDay?all.filter(t=>dayKey(t.start)===S.calDay):[];
+    else{const all=tripIndexF();const day=S.calDay?all.filter(t=>dayKey(t.start)===S.calDay):[];
       for(const ti of (day.length?day:all.slice(0,8))){const t=tripFull(ti.id,()=>{if(S.tab==="map"&&S.mapMode==="trips"&&!S.tripId)mountMap();})||{};const b=drawTripOnMap(MAP,t);if(b)bounds=bounds?bounds.extend(b):b;}}
     if(MYPOS)L.marker([MYPOS.lat,MYPOS.lng],{icon:pinIcon("me"),interactive:false}).addTo(MAP);
     if(MAPVIEW)MAP.setView(MAPVIEW.c,MAPVIEW.z);else if(bounds)MAP.fitBounds(bounds,{padding:[30,30]});else MAP.setView([-38.95,-68.06],11);
@@ -1367,24 +1416,36 @@ function tripStatusCard(){
     ${warn.length?`<div class="notice" style="margin:12px 0 0">Faltan permisos: ${warn.join(", ")}. <a href="#" data-act="tripPerms" style="color:var(--accent);font-weight:600">Dar permisos</a> · <a href="#" data-act="tripSettings" style="color:var(--accent)">Ajustes de la app</a></div>`:""}
   </div>`;
 }
-function viewTrips(){
-  if(!tripsOK())return `<div class="card t2">🛣️ La grabación de viajes funciona en la <b>app Android</b>, porque usa el GPS del teléfono con la app cerrada.</div>`;
-  if(S.tripId){const t=loadTrip(S.tripId);if(t&&t.id)return viewTripDetail(t);S.tripId=null;}
-  const per=S.prefs.tripPeriod||"week";const list=tripsInPeriod(per);const T=tripTotals(list);
+function tripSummary(){const per=S.prefs.tripPeriod||"week";const list=tripsInPeriod(per).filter(tfMatch);const T=tripTotals(list);
   const segp=`<div class="seg">${[["week","7 días"],["month","30 días"],["all","Todo"]].map(([k,l])=>`<button data-act="tripPer" data-p="${k}" class="${per===k?"on":""}">${l}</button>`).join("")}</div>`;
-  let out=tripStatusCard();
-  out+=`<div class="dashbar" style="margin-top:4px"><span class="t2" style="font-weight:600">Resumen</span>${segp}</div>
+  return `<div class="dashbar" style="margin-top:4px"><span class="t2" style="font-weight:600">Resumen${S.tfVeh?" · "+esc(tfLabel(S.tfVeh)):""}</span>${segp}</div>
   <div class="dash">
     <div class="kpi"><div class="l">Recorrido</div><div class="v">${kmTxt(T.dist)}</div><div class="s">${T.n} viajes · ${durTxt(T.dur)}</div></div>
     <div class="kpi"><div class="l">Velocidad</div><div class="v">${nf0.format(T.avg)} <small style="font-size:13px">km/h prom.</small></div><div class="s">Máxima ${nf0.format(T.max)} km/h</div></div>
     <div class="kpi"><div class="l">Frenadas bruscas</div><div class="v">${nf0.format(T.brakes)}</div><div class="s">${T.dist?nf1.format(T.brakes/(T.dist/100000))+" cada 100 km":""}</div></div>
     <div class="kpi"><div class="l">Aceleraciones bruscas</div><div class="v">${nf0.format(T.accels)}</div><div class="s">${T.stops} detenciones</div></div>
     ${T.n?`<div class="card wide"><h2>Tiempo por rango de velocidad</h2>${bandBars(T.bands,false)}</div>`:""}
-  </div>`;
-  const all=tripIndex();
-  if(!all.length)return out+`<div class="empty"><div class="e">🛣️</div><p>Todavía no hay viajes grabados.</p><p class="t2">Activá la detección automática o tocá ▶ Iniciar viaje.</p></div>`;
-  return tripCalendar(all)+out;
-}
+  </div>`;}
+/* filtro de viajes por vehículo (o modo: transporte público, etc.) */
+const tfMatch=t=>!S.tfVeh||(S.tfVeh==="_none"?!t.vehicleId:t.vehicleId===S.tfVeh);
+const tfLabel=id=>{if(id==="_none")return "Sin vehículo";const v=vOrMode(id);if(v)return v.name;const t=tripIndex().find(x=>x.vehicleId===id);return (t&&t.vehicleName)||"Vehículo";};
+const tfIcon=id=>{if(id==="_none")return "❔";const v=vOrMode(id);return v?(v.icon||"🚗"):"🚗";};
+function tripIndexF(){return tripIndex().filter(tfMatch);}
+function tfChips(){const all=tripIndex();const cnt={};for(const t of all){const k=t.vehicleId||"_none";cnt[k]=(cnt[k]||0)+1;}
+  const keys=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]);
+  return `<div class="tfchips"><button class="chip ${!S.tfVeh?"on":""}" data-act="tfVeh" data-v="">Todos <span class="t2">${all.length}</span></button>${keys.map(k=>`<button class="chip ${S.tfVeh===k?"on":""}" data-act="tfVeh" data-v="${esc(k)}">${esc(tfIcon(k))} ${esc(tfLabel(k))} <span class="t2">${cnt[k]}</span></button>`).join("")}</div>`;}
+/* panel de viajes: vehículo → calendario → viajes del día (en el celular se abre como pantalla aparte; en la PC va al costado del mapa) */
+function tripsPanel(){
+  if(!tripsOK())return `<div class="card t2">🛣️ La grabación de viajes funciona en la <b>app Android</b>, porque usa el GPS del teléfono con la app cerrada.</div>`;
+  if(S.tripId){const t=loadTrip(S.tripId);if(t&&t.id)return viewTripDetail(t);S.tripId=null;}
+  const all=tripIndexF();
+  let out=`<div class="sidesec"><div class="sidelbl">1 · Vehículo</div>${tfChips()}</div>`;
+  out+=all.length?`<div class="sidesec"><div class="sidelbl">2 · Día</div>${tripCalendar(all)}</div>`
+    :`<div class="empty"><div class="e">🛣️</div><p>${tripIndex().length?"Ese vehículo no tiene viajes.":"Todavía no hay viajes grabados."}</p>${tripIndex().length?"":`<p class="t2">Activá la detección automática o tocá ▶ Iniciar viaje.</p>`}</div>`;
+  if(APP&&APP.tripStatus)out+=`<details class="card sidedet"${tripStatus()&&tripStatus().recording?" open":""}><summary>⚙️ Grabación y detección automática</summary>${tripStatusCard()}</details>`;
+  out+=`<details class="card sidedet"><summary>📈 Resumen y estadísticas</summary>${tripSummary()}</details>`;
+  return out;}
+function viewTrips(){return tripsPanel();}
 /* ---------- calendario de viajes ---------- */
 const DOW=["L","M","M","J","V","S","D"];
 const DOW_L=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
@@ -1414,7 +1475,7 @@ function tripCalendar(all){
     out+=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">${DOW_L[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}</h2><button class="btn sec sm" data-act="calDay" data-k="">✕</button></div>
       ${dayVehTotals(sel).map(r=>`<div class="row" style="padding:8px 0"><div class="ico">${esc(r.v?r.v.icon||"🚗":"🚗")}</div><div class="grow"><div class="t1">${esc(r.v?r.v.name:r.name)}</div><div class="t2">${r.n} ${r.n===1?"viaje":"viajes"}</div></div>
         <div style="text-align:right"><b>${kmTxt(r.dist)}</b><div class="t2">${durTxt(r.dur)}</div></div></div>`).join("")}
-      <div class="t2" style="margin:10px 0 2px;font-weight:600">Elegí el viaje para verlo</div>
+      <div class="sidelbl" style="margin:12px 0 2px">3 · Elegí el viaje (o mirá todos los del día en el mapa)</div>
       <div style="margin:0 -14px;padding:0 14px">${sel.slice().sort((a,b)=>a.start-b.start).map(tripRow).join("")}</div></div>`;}
   return out;
 }
@@ -1543,6 +1604,7 @@ function panelLogin(){return `<div class="card" style="max-width:520px;margin:40
   <button class="btn" data-act="cloudJoin" style="margin-top:8px">Entrar con código y clave</button></div>`;}
 function viewHome(){
   if(IS_PANEL&&!S.cloud)return panelLogin();
+  if(APP&&!S.cloud&&!CLOUD&&!S.vehicles.length&&cloudOK()&&!localStorage.getItem("miscargas_nogroup"))return welcomeCard();
   if(!S.vehicles.length)return emptyNoVehicles();
   const all=S.sel==="all";const ym=today().slice(0,7);
   let hero;
@@ -1568,7 +1630,7 @@ function viewHome(){
 /* ajusta el alto del inicio para que entre todo sin desplazar */
 function fitHome(){const h=document.querySelector("header"),n=$("#nav");if(!h||!n)return;
   document.documentElement.style.setProperty("--hh",h.offsetHeight+"px");document.documentElement.style.setProperty("--nh",n.offsetHeight+"px");}
-window.addEventListener("resize",()=>{if(S.tab==="home")fitHome();});
+window.addEventListener("resize",()=>{if(S.tab==="home"||S.tab==="map")fitHome();});
 
 /* ---------- neumáticos ---------- */
 const TPOS=[["DI","Delantera izquierda"],["DD","Delantera derecha"],["TI","Trasera izquierda"],["TD","Trasera derecha"],["AUX","Auxilio"]];
@@ -1748,7 +1810,7 @@ async function repoLoad(){if(!ghTok()){REPO={err:"Falta el token de GitHub"};ren
   try{const rels=await gh("/repos/"+GH_REPO+"/releases?per_page=10");
     REPO={rels:rels.map(r=>({id:r.id,tag:r.tag_name,name:r.name,draft:r.draft,date:r.published_at||r.created_at}))};}
   catch(e){REPO={err:e.message};}render();}
-function repoCard(){if(REPO===null)setTimeout(repoLoad,10);const R=REPO||{};
+function repoCard(){if(!S.isSuper)return "";if(REPO===null)setTimeout(repoLoad,10);const R=REPO||{};
   const rels=R.rels||[];const open=rels.filter(r=>!r.draft);
   return `<div class="card"><h2>📦 Versiones de la app</h2>
     ${!ghTok()?`<div class="t2" style="margin-bottom:8px">Para manejar las versiones desde acá, cargá un token de GitHub con permiso sobre el repositorio <b>miscargas-app</b> (Contents: lectura y escritura). Queda guardado solo en esta computadora.</div>`:""}
@@ -1765,6 +1827,89 @@ function ghTokenForm(){openSheet(`<h3>Token de GitHub</h3><form id="gtf" autocom
   <div class="hint">Solo con acceso al repositorio miscargas-app y permiso Contents (Read and write). Se guarda únicamente en este navegador; dejalo vacío para borrarlo.</div>
   <div class="actions"><button type="button" class="btn sec" data-act="close">Cancelar</button><button class="btn" type="submit">Guardar</button></div></form>`);
   $("#gtf").onsubmit=e=>{e.preventDefault();const t=e.target.t.value.trim();try{if(t)localStorage.setItem("miscargas_ghtoken",t);else localStorage.removeItem("miscargas_ghtoken");}catch(x){}closeSheet();REPO=null;render();};}
+
+/* ---------- superadministrador, licencias y llaves ---------- */
+/* superadministrador: lo define la base (reglas de seguridad); la app solo prueba si puede ver la lista de dispositivos */
+S.isSuper=false;S.lic=null;
+try{const c=JSON.parse(localStorage.getItem("miscargas_lic")||"null");if(c&&c.exp)S.lic=c;}catch(e){}
+const LIC_DAYS=365,KEY_DAYS=90;
+const devShort=()=>{const d=devId();return d.replace(/^a/,"").slice(-8).toUpperCase();};
+const licDaysLeft=()=>S.lic?Math.max(0,Math.ceil((S.lic.exp-Date.now())/864e5)):0;
+const licExpired=()=>!!(APP&&!IS_PANEL&&S.lic&&Date.now()>S.lic.exp&&!S.isSuper);
+function licSave(){try{localStorage.setItem("miscargas_lic",JSON.stringify(S.lic));}catch(e){}}
+async function checkSuper(){if(!FS||!FB_UID)return;try{await FS.collection("registry").get();S.isSuper=true;}catch(e){S.isSuper=false;}
+  if(S.isSuper){S.isAdmin=true;}render();}
+/* cada teléfono queda registrado: 1 año de uso desde la primera instalación (actualizar no lo reinicia) */
+let REG_REF=null;
+async function licInit(){if(!APP||IS_PANEL)return;
+  try{await fbStart();}catch(e){return;}
+  checkSuper();
+  REG_REF=FS.doc("registry/"+devId());
+  let d=null;try{d=await REG_REF.get({source:"server"});}catch(e){return;}
+  const TS=firebase.firestore.Timestamp,SV=firebase.firestore.FieldValue;let model="";try{model=JSON.parse(APP.getVersion()).model||"";}catch(e){}
+  const base={ownerUid:FB_UID,name:(CLOUD&&CLOUD.name)||"",fam:(CLOUD&&CLOUD.fam)||"",model,app:appVersion().version,lastSeen:SV.serverTimestamp()};
+  try{if(!d.exists){const exp=Date.now()+LIC_DAYS*864e5;await REG_REF.set(Object.assign({},base,{firstSeen:SV.serverTimestamp(),expiresAt:TS.fromMillis(exp)}));S.lic={exp,first:Date.now()};}
+    else{const x=d.data();S.lic={exp:x.expiresAt?x.expiresAt.toMillis():Date.now()+LIC_DAYS*864e5,first:x.firstSeen&&x.firstSeen.toMillis?x.firstSeen.toMillis():0};REG_REF.set(base,{merge:true}).catch(()=>{});}}catch(e){}
+  licSave();
+  if(!S.isSuper&&S.lic&&licDaysLeft()<=15&&licDaysLeft()>0){const k="miscargas_licwarn_"+new Date().toISOString().slice(0,10);try{if(!localStorage.getItem(k)){localStorage.setItem(k,"1");toast(`Tu licencia de Mis Cargas vence en ${licDaysLeft()} días`);}}catch(e){}}
+  render();}
+const normKey=k=>String(k||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+function newKeyCode(days){const a=new Uint8Array(8);crypto.getRandomValues(a);const r=Array.from(a,x=>CODE_AB[x%32]).join("");return `MC${days}-${r.slice(0,4)}-${r.slice(4)}`;}
+/* llave de reapertura: suma días desde hoy (o desde el vencimiento si todavía no venció) */
+async function redeemKey(code){const id=normKey(code);if(id.length<8)throw new Error("La llave no es válida.");
+  await fbStart();if(!REG_REF)REG_REF=FS.doc("registry/"+devId());
+  const kref=FS.doc("keys/"+id);const k=await kref.get({source:"server"});
+  if(!k.exists)throw new Error("Esa llave no existe. Revisá que esté bien copiada.");const kd=k.data();if(kd.used)throw new Error("Esa llave ya se usó.");
+  const exp=Math.max(Date.now(),S.lic?S.lic.exp:0)+kd.days*864e5-120000;
+  const b=FS.batch();b.update(kref,{used:true,usedBy:FB_UID,usedDev:devId(),usedName:(CLOUD&&CLOUD.name)||"",usedAt:firebase.firestore.FieldValue.serverTimestamp()});
+  b.set(REG_REF,{expiresAt:firebase.firestore.Timestamp.fromMillis(exp),lastKey:id,ownerUid:FB_UID},{merge:true});await b.commit();
+  S.lic=Object.assign({},S.lic||{},{exp});licSave();return kd.days;}
+function licKeySheet(){openSheet(`<h3>🔑 Llave de reapertura</h3><form id="lkf" autocomplete="off">
+  <div class="t2" style="margin-bottom:10px">Pedile la llave a Sebastián y pegala acá. Suma días de uso a este dispositivo apenas la cargás.</div>
+  <label class="f"><span>Llave</span><input name="k" required maxlength="24" style="text-transform:uppercase;font-family:monospace" placeholder="MC90-XXXX-XXXX"></label>
+  <div class="hint warn" id="lkerr"></div>
+  <div class="actions"><button type="button" class="btn sec" data-act="close">Cancelar</button><button class="btn" type="submit" id="lkgo">Activar</button></div></form>`);
+  $("#lkf").onsubmit=async e=>{e.preventDefault();$("#lkgo").disabled=true;$("#lkerr").textContent="";
+    try{const d=await redeemKey(e.target.k.value);closeSheet();toast(`Listo: +${d} días de uso`);render();}catch(err){$("#lkgo").disabled=false;$("#lkerr").textContent=!navigator.onLine?"Necesitás internet para activar la llave.":(err.message||"No se pudo");}};}
+function licBlock(){const d=S.lic?new Date(S.lic.exp):null;
+  return `<div class="card" style="max-width:480px;margin:30px auto;text-align:center"><div style="font-size:48px">⏳</div><h2 style="margin:8px 0">Tu licencia de uso venció</h2>
+  <p class="t2">Venció el ${d?fmtDate(d.toISOString().slice(0,10)):"—"}. Tus datos están guardados; para seguir usando la app pedile a Sebastián una <b>llave de reapertura</b>.</p>
+  <div class="cfgrow"><span>ID de este dispositivo</span><b style="font-family:monospace">${esc(devShort())}</b></div>
+  <div class="grid2" style="margin-top:12px"><button class="btn" data-act="licKey">🔑 Cargar llave</button><button class="btn sec" data-act="licAsk">💬 Pedir llave</button></div></div>`;}
+/* panel del superadministrador: dispositivos, tiempo de uso y llaves */
+let REGS=null,KEYS=null;
+async function regLoad(){try{const [r,k]=await Promise.all([FS.collection("registry").get(),FS.collection("keys").get()]);
+  REGS=r.docs.map(d=>Object.assign({id:d.id},d.data()));KEYS=k.docs.map(d=>Object.assign({id:d.id},d.data()));}catch(e){REGS={err:e.message};}render();}
+const tsMs=t=>t&&t.toMillis?t.toMillis():typeof t==="number"?t:0;
+const dayTxt=ms=>ms?fmtDate(new Date(ms).toISOString().slice(0,10)):"—";
+function licensesCard(){if(!S.isSuper)return "";if(REGS===null)setTimeout(regLoad,10);
+  if(REGS&&REGS.err)return `<div class="card"><h2>📱 Dispositivos y licencias</h2><div class="hint warn">${esc(REGS.err)}</div></div>`;
+  const list=(REGS||[]).slice().sort((a,b)=>tsMs(b.lastSeen)-tsMs(a.lastSeen));
+  const rows=list.map(r=>{const exp=tsMs(r.expiresAt),left=Math.ceil((exp-Date.now())/864e5);const mine=CLOUD&&r.fam===CLOUD.fam;
+    return `<div class="licrow"><div class="grow"><div class="t1">${esc(r.name||"(sin nombre)")} <span class="t2">· ${esc(r.model||"")} · ${esc(r.app||"")}</span></div>
+      <div class="t2">Grupo: ${r.fam?(mine?"el tuyo":esc(r.fam.slice(0,4))+"…"):"sin grupo"} · instalada ${dayTxt(tsMs(r.firstSeen))} · visto ${tsMs(r.lastSeen)?agoTxt(tsMs(r.lastSeen)):"—"}</div>
+      <div class="t2">Vence ${dayTxt(exp)} · <b style="color:${left<0?"var(--bad)":left<=15?"#f59e0b":"inherit"}">${left<0?"vencida hace "+(-left)+" días":left+" días restantes"}</b></div></div>
+      <div class="licbtns"><button class="btn sec sm" data-act="licAdd" data-id="${esc(r.id)}" data-d="90">+90 d</button><button class="btn sec sm" data-act="licAdd" data-id="${esc(r.id)}" data-d="365">+1 año</button><button class="btn sec sm" data-act="licDate" data-id="${esc(r.id)}">📅</button>${r.fam&&r.fam!==CLOUD.fam?`<button class="btn sm" data-act="viewFam" data-f="${esc(r.fam)}" data-n="${esc(r.name||"")}">👁️ Datos</button>`:""}</div></div>`;}).join("");
+  const keys=(KEYS||[]).slice().sort((a,b)=>tsMs(b.createdAt)-tsMs(a.createdAt)).slice(0,8);
+  return `<div class="card"><h2>📱 Dispositivos y licencias</h2>
+    <div class="t2" style="margin-bottom:8px">${list.length} dispositivos. Cada uno tiene 1 año de uso desde que instaló la app; actualizar no lo reinicia.</div>
+    ${rows||`<div class="t2">Todavía no hay dispositivos registrados.</div>`}
+    <button class="btn sec sm full" style="margin-top:8px" data-act="regReload">↻ Actualizar lista</button></div>
+  <div class="card"><h2>🔑 Llaves de reapertura</h2>
+    <div class="grid2"><label class="f" style="margin:0"><span>Días de uso</span><input id="kDays" type="number" min="1" max="3650" value="${KEY_DAYS}"></label><button class="btn" data-act="keyNew" style="align-self:end">Generar llave</button></div>
+    ${keys.map(k=>`<div class="cfgrow"><span><b style="font-family:monospace">${esc(k.code||k.id)}</b> <span class="t2">· ${k.days} días</span></span><span class="t2">${k.used?"usada por "+esc(k.usedName||"un dispositivo"):`<button class="btn sec sm" data-act="keyShare" data-c="${esc(k.code||k.id)}" data-d="${k.days}">📤 Enviar</button>`}</span></div>`).join("")}
+  </div>`;}
+async function licSetExp(id,ms){await FS.doc("registry/"+id).update({expiresAt:firebase.firestore.Timestamp.fromMillis(ms)});}
+function keyText(c,d){return `Tu llave de Mis Cargas (${d} días de uso): ${c}\nAbrí la app → ⚙️ → Acerca → 🔑 Llave y pegala.`;}
+function shareAppCard(){if(!APP||IS_PANEL)return "";const l=apkLink();if(!l)return "";
+  return `<div class="card"><h2>📲 Compartir la app</h2><div class="t2" style="margin-bottom:8px">Mandale el link a un amigo: la instala, crea su propio grupo y la usa con sus vehículos.</div>
+    <div class="grid2"><button class="btn sm" data-act="appShare">💬 Enviar link</button><button class="btn sec sm" data-act="appCopy">📋 Copiar link</button></div></div>`;}
+function appShareText(){return `Te paso Mis Cargas, una app para llevar el control de combustible, gastos, viajes y neumáticos de tus vehículos.\nDescargala acá: ${apkLink()}\nAl abrirla elegí "Crear mi grupo".`;}
+function welcomeCard(){return `<div class="card" style="text-align:center;margin-top:20px"><div style="font-size:46px">⛽</div><h2 style="margin:6px 0">¡Bienvenido a Mis Cargas!</h2>
+  <p class="t2">Creá tu grupo para guardar online tus vehículos, cargas, gastos y viajes, y sumar a tu familia si querés.</p>
+  <div class="grid2" style="margin:12px 0"><button class="btn" data-act="cloudNew">Crear mi grupo</button><button class="btn sec" data-act="cloudJoin">Tengo un código</button></div>
+  <p class="t2" style="font-size:12px">Mis Cargas es administrada por Sebastián Ferraris: puede ver la información de los grupos para dar soporte y controlar el uso, y la ubicación del teléfono solo mientras tengas activado “Compartir mi ubicación” (se apaga en ⚙️ → Grupo).</p>
+  <button class="btn sec sm" data-act="welcomeSkip">Prefiero usarla sin grupo</button></div>`;}
 
 /* ---------- aviso de versión nueva ---------- */
 let UPD=null;
@@ -1878,7 +2023,30 @@ document.addEventListener("click",e=>{
   else if(act==="mapLayer"){S.prefs.mapLayer=a.dataset.l;savePrefs();render();}
   else if(act==="mapFs")setMapFs(!S.mapFs);
   else if(act==="mapFit"){MAPVIEW=null;render();}
-  else if(act==="mapGo"){MAPVIEW={c:{lat:+a.dataset.lat,lng:+a.dataset.lng},z:16};render();window.scrollTo(0,0);}
+  else if(act==="mapGo"){if($("#mapSheet"))closeSheet();MAPVIEW={c:{lat:+a.dataset.lat,lng:+a.dataset.lng},z:16};render();window.scrollTo(0,0);}
+  else if(act==="mapSheet"){openSheet(`<div id="mapSheet">${mapSidePanel()}</div>`);}
+  else if(act==="sideToggle"){S.sideOff=!S.sideOff;render();}
+  else if(act==="tfVeh"){S.tfVeh=a.dataset.v||"";S.calYM=null;S.calDay=undefined;S.tripId=null;MAPVIEW=null;render();}
+  else if(act==="cfgTab"){S.cfgTab=a.dataset.t;render();}
+  else if(act==="licKey"){licKeySheet();}
+  else if(act==="welcomeSkip"){try{localStorage.setItem("miscargas_nogroup","1");}catch(e){}render();}
+  else if(act==="licAsk"){const t=`Hola Seba, se me venció Mis Cargas. Mi ID de dispositivo es ${devShort()}${CLOUD&&CLOUD.name?" ("+CLOUD.name+")":""}. ¿Me pasás una llave?`;if(APP&&APP.shareText)APP.shareText("Mis Cargas",t);else copyText(t).then(()=>toast("Copiado"));}
+  else if(act==="regReload"){REGS=null;render();}
+  else if(act==="licAdd"){const r=(REGS||[]).find(x=>x.id===a.dataset.id);if(!r)return;const ms=Math.max(Date.now(),tsMs(r.expiresAt))+(+a.dataset.d)*864e5;
+    licSetExp(r.id,ms).then(()=>{toast(`Licencia extendida hasta ${dayTxt(ms)}`);REGS=null;render();}).catch(e=>toast(e.message));}
+  else if(act==="licDate"){const id=a.dataset.id;openSheet(`<h3>Fecha de vencimiento</h3><form id="ldf"><label class="f"><span>Vence el</span><input name="d" type="date" required></label>
+      <div class="actions"><button type="button" class="btn sec" data-act="close">Cancelar</button><button class="btn" type="submit">Guardar</button></div></form>`);
+    $("#ldf").onsubmit=ev=>{ev.preventDefault();const ms=new Date(ev.target.d.value+"T23:59:00").getTime();closeSheet();licSetExp(id,ms).then(()=>{toast("Guardado");REGS=null;render();}).catch(e=>toast(e.message));};}
+  else if(act==="keyNew"){const d=Math.max(1,Math.min(3650,+($("#kDays")||{}).value||KEY_DAYS));const code=newKeyCode(d);
+    FS.doc("keys/"+normKey(code)).set({code,days:d,used:false,createdAt:firebase.firestore.FieldValue.serverTimestamp()}).then(()=>{REGS=null;render();
+      openSheet(`<h3>🔑 Llave generada</h3><div class="card" style="text-align:center"><div style="font-family:monospace;font-size:22px;font-weight:800;letter-spacing:1px">${esc(code)}</div><div class="t2">${d} días de uso · sirve una sola vez</div></div>
+        <div class="grid2"><button class="btn" data-act="keyShare" data-c="${esc(code)}" data-d="${d}">📤 Enviar</button><button class="btn sec" data-act="keyCopy" data-c="${esc(code)}" data-d="${d}">📋 Copiar</button></div>`);}).catch(e=>toast(e.message));}
+  else if(act==="keyShare"){const t=keyText(a.dataset.c,a.dataset.d);if(APP&&APP.shareText)APP.shareText("Llave de Mis Cargas",t);else copyText(t).then(()=>toast("Llave copiada"));}
+  else if(act==="keyCopy"){copyText(keyText(a.dataset.c,a.dataset.d)).then(()=>toast("Llave copiada"));}
+  else if(act==="appShare"){const t=appShareText();if(APP&&APP.shareText)APP.shareText("Mis Cargas",t);else copyText(t).then(()=>toast("Copiado"));}
+  else if(act==="appCopy"){copyText(appShareText()).then(()=>toast("Link copiado: pegalo en un mensaje"));}
+  else if(act==="viewFam"){CLOUD.viewFam=a.dataset.f;CLOUD.viewName=a.dataset.n||"";saveCloud();location.reload();}
+  else if(act==="viewBack"){delete CLOUD.viewFam;delete CLOUD.viewName;saveCloud();location.reload();}
   else if(act==="mapMe"){toast("Buscando tu ubicación…");nativeLocate().then(p=>{MYPOS=p;MAPVIEW={c:{lat:p.lat,lng:p.lng},z:15};render();}).catch(err=>toast(err.message));}
   else if(act==="newStation")stationForm(null);
   else if(act==="editStation")stationForm(a.dataset.name);
@@ -1887,7 +2055,7 @@ document.addEventListener("click",e=>{
   else if(act==="mapMode"){S.mapMode=a.dataset.m;S.tripId=null;MAPVIEW=null;render();}
   else if(act==="tripStart"){try{APP.startTrip();}catch(err){}toast("Iniciando viaje…");setTimeout(render,1500);}
   else if(act==="tripStop"){try{APP.stopTrip();}catch(err){}toast("Viaje terminado");setTimeout(()=>{TRIPS_CACHE=null;render();},1500);}
-  else if(act==="tripOpen"){S.tripId=a.dataset.id;TRIP_CUR=null;MAPVIEW=null;render();window.scrollTo(0,0);}
+  else if(act==="tripOpen"){S.tripId=a.dataset.id;TRIP_CUR=null;MAPVIEW=null;if(!IS_PANEL&&$("#mapSheet"))closeSheet();render();window.scrollTo(0,0);}
   else if(act==="tripBack"){S.tripId=null;MAPVIEW=null;render();}
   else if(act==="calDay"){S.calDay=a.dataset.k||null;MAPVIEW=null;render();}
   else if(act==="calNav"){const[y,m]=S.calYM.split("-").map(Number);const d=new Date(y,m-1+(+a.dataset.d),1);S.calYM=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
