@@ -210,7 +210,7 @@ body.homeMode{overflow:hidden}
 /* ---------- estado ---------- */
 const S={vehicles:[],fills:[],expenses:[],stations:[],mapFs:false,mapMode:"st",tripId:null,histFilter:"all",sel:"all",tab:"home",mode:"loading",note:"",ready:false,cons:"l100"};
 let PREF_REF=null;
-const WEB_BUILD="29/11/2026 16:25"; /* fecha de publicación de la versión web */
+const WEB_BUILD="29/11/2026 16:30"; /* fecha de publicación de la versión web */
 const ACCENTS={naranja:{n:"Naranja",l:"#e8890c",d:"#f5a524",ol:"#1a1200",od:"#1a1200"},azul:{n:"Azul",l:"#2563eb",d:"#60a5fa",ol:"#ffffff",od:"#0b1220"},
   verde:{n:"Verde",l:"#16a34a",d:"#4ade80",ol:"#ffffff",od:"#05210f"},violeta:{n:"Violeta",l:"#7c3aed",d:"#a78bfa",ol:"#ffffff",od:"#140a2e"},
   rojo:{n:"Rojo",l:"#dc2626",d:"#f87171",ol:"#ffffff",od:"#2a0808"},turquesa:{n:"Turquesa",l:"#0d9488",d:"#2dd4bf",ol:"#ffffff",od:"#04211e"}};
@@ -287,7 +287,29 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const FB_CFG={apiKey:"AIzaSyBd9Bjb-hedOi_UpnaYD76a5bOYrefXrgQ",authDomain:"mis-cargas.firebaseapp.com",projectId:"mis-cargas",appId:"1:663370872907:web:10891853799dd2d26a35ce"};
 let APK_LINK="https://github.com/sferrarisgeo/miscargas-app/releases/latest/download/MisCargas.apk";
 let CLOUD=null;try{CLOUD=JSON.parse(localStorage.getItem("miscargas_cloud")||"null");}catch(e){}
-let FS=null,tIdxCol=null,tPtsCol=null,devCol=null,phCol=null,DEV_MARKERS={};
+let FS=null,tIdxCol=null,tPtsCol=null,devCol=null,phCol=null,DEV_MARKERS={},FB_UID="";
+S.isAdmin=false;
+/* permisos: cada registro es de quien lo cargó; el administrador puede todo */
+const OWNED={v:1,f:1,e:1,s:1};
+function canEdit(x){if(!S.cloud||S.isAdmin)return true;return !!(x&&x.ownerUid&&x.ownerUid===FB_UID);}
+function ownerTxt(x){return S.cloud&&x&&x.ownerName&&x.ownerUid!==FB_UID?` · 👤 ${esc(x.ownerName)}`:"";}
+function denyMsg(x){toast(x&&x.ownerName?`Solo lo puede cambiar ${x.ownerName} o el administrador`:"Solo lo puede cambiar el administrador");}
+async function checkAdmin(){if(!FS||!CLOUD||!FB_UID)return;try{const d=await FS.doc("families/"+CLOUD.fam+"/admins/"+FB_UID).get();S.isAdmin=d.exists;}catch(e){S.isAdmin=false;}render();
+  if(!S.isAdmin&&CLOUD.panel)adminSheet();}
+function adminSheet(){openSheet(`<h3>Modo administrador</h3><form id="adf"><label class="f"><span>Clave de administrador (la misma del panel de la PC)</span><input name="p" type="password" required minlength="4" maxlength="32" autocomplete="current-password"></label>
+    <div class="hint">El administrador puede editar y borrar todo lo de todos. Si todavía no hay clave, la que pongas queda como clave del grupo.</div><div class="hint warn" id="aderr"></div>
+    <div class="actions"><button type="button" class="btn sec" data-act="close">Cancelar</button><button class="btn" type="submit">Activar</button></div></form>`);
+    $("#adf").onsubmit=async ev=>{ev.preventDefault();$("#aderr").textContent="";try{await becomeAdmin(ev.target.p.value);closeSheet();toast("Modo administrador activado");render();}catch(err){$("#aderr").textContent=err.message||"No se pudo";}};}
+/* el administrador se activa con la clave del panel (también desde el celular) */
+async function becomeAdmin(pin){const fam=CLOUD.fam;const h=await sha256(fam+":"+pin);const root=FS.doc("families/"+fam);
+  const priv=root.collection("private").doc("admin");
+  let created=false;
+  try{await root.collection("admins").doc(FB_UID).set({pin:h,name:CLOUD.name||"Panel",t:Date.now()});}
+  catch(e){ /* todavía no hay clave: la primera que se pone queda */
+    try{await priv.set({pin:h,t:Date.now()});created=true;}catch(e2){throw new Error("Clave de administrador incorrecta.");}
+    try{await root.collection("admins").doc(FB_UID).set({pin:h,name:CLOUD.name||"Panel",t:Date.now()});}catch(e3){throw new Error("Clave de administrador incorrecta.");}}
+  try{await root.set({adminPin:firebase.firestore.FieldValue.delete()},{merge:true});}catch(e){}
+  S.isAdmin=true;return created;}
 S.devices=[];S.rtrips=[];S.cloud=false;S.online=false;
 const cloudOK=()=>!!((APP||IS_PANEL)&&FB_CFG.apiKey);
 function saveCloud(){try{if(CLOUD)localStorage.setItem("miscargas_cloud",JSON.stringify(CLOUD));else localStorage.removeItem("miscargas_cloud");}catch(e){}}
@@ -325,7 +347,7 @@ async function fbStart(){
   const auth=firebase.auth();
   let u=auth.currentUser||await new Promise(r=>{const un=auth.onAuthStateChanged(x=>{un();r(x);});});
   if(!u)u=(await auth.signInAnonymously()).user;
-  return u;}
+  FB_UID=u.uid;return u;}
 function cloudToNative(){if(!APP||!APP.setCloud)return;
   if(!CLOUD){try{APP.setCloud("");}catch(e){}return;}
   if(!CLOUD.name)return; /* sin nombre propio todavía no informa nada */
@@ -351,6 +373,7 @@ async function initCloud(){
   devCol.onSnapshot(s=>{S.devices=s.docs.map(d=>Object.assign({},d.data(),{id:d.id}));if(S.tab==="map"&&S.mapMode==="dev")refreshDevices();},()=>{});
   cloudToNative();try{firebase.auth().onIdTokenChanged(()=>cloudToNative());}catch(e){}
   if(!CLOUD.panel)setTimeout(ensureName,1200);
+  setTimeout(checkAdmin,800);
   try{if(APP.reportLocationNow)APP.reportLocationNow();}catch(e){}
   setInterval(()=>{syncTrips();try{if(APP.reportLocationNow&&document.visibilityState==="visible")APP.reportLocationNow();}catch(e){}},5*60000);
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){try{APP.reportLocationNow();}catch(e){}}});
@@ -360,14 +383,14 @@ async function syncTrips(){if(!tIdxCol||!APP||!APP.listTrips||_syncing||!CLOUD)r
   try{const have=new Set((S.rtrips||[]).map(t=>t.id));let local=[];try{local=JSON.parse(APP.listTrips()||"[]");}catch(e){}
     for(const t of local){if(have.has(t.id))continue;let full=null;try{full=JSON.parse(APP.getTrip(t.id)||"null");}catch(e){}
       if(!full||!(full.pts||[]).length)continue;
-      const idx=JSON.parse(JSON.stringify(t));delete idx.pts;idx.dev=CLOUD.dev;idx.devName=CLOUD.name;
-      await tPtsCol.doc(t.id).set({j:JSON.stringify(full)});await tIdxCol.doc(t.id).set(idx);}
+      const idx=JSON.parse(JSON.stringify(t));delete idx.pts;idx.dev=CLOUD.dev;idx.devName=CLOUD.name;idx.ownerUid=FB_UID;
+      await tPtsCol.doc(t.id).set({j:JSON.stringify(full),ownerUid:FB_UID});await tIdxCol.doc(t.id).set(idx);}
   }catch(e){}finally{_syncing=false;}}
 async function cloudUpload(root,onProg){
   const ops=[];for(const[c,arr]of[["vehicles",S.vehicles],["fills",S.fills],["expenses",S.expenses],["stations",S.stations]])for(const o of arr)if(o&&o.id)ops.push([c,o]);
-  for(let i=0;i<ops.length;i+=400){const b=FS.batch();for(const[c,o]of ops.slice(i,i+400))b.set(root.collection(c).doc(o.id),JSON.parse(JSON.stringify(o)));await b.commit();if(onProg)onProg(Math.min(i+400,ops.length)+" de "+ops.length+" registros");}
+  for(let i=0;i<ops.length;i+=400){const b=FS.batch();for(const[c,o]of ops.slice(i,i+400))b.set(root.collection(c).doc(o.id),JSON.parse(JSON.stringify(Object.assign({},o,{ownerUid:o.ownerUid||FB_UID,ownerName:o.ownerName||(CLOUD&&CLOUD.name)||""}))));await b.commit();if(onProg)onProg(Math.min(i+400,ops.length)+" de "+ops.length+" registros");}
   const photos=await photoAll();const keys=Object.keys(photos);let n=0;
-  for(const k of keys){const small=await shrinkDataUrl(photos[k],1100,0.7).catch(()=>null);if(small)await root.collection("photos").doc(k).set({d:small,t:Date.now()});n++;if(onProg)onProg("Fotos "+n+" de "+keys.length);}}
+  for(const k of keys){const small=await shrinkDataUrl(photos[k],1100,0.7).catch(()=>null);if(small)await root.collection("photos").doc(k).set({d:small,t:Date.now(),ownerUid:FB_UID});n++;if(onProg)onProg("Fotos "+n+" de "+keys.length);}}
 async function cloudCreate(name,msg){
   await fbStart();const fam=famCode();const root=FS.doc("families/"+fam);
   msg("Creando el grupo…");await root.set({createdAt:Date.now(),createdBy:name,app:"miscargas"});
@@ -385,12 +408,11 @@ async function cloudJoin(code,name,upload,msg){
 /* panel de la PC: código del grupo + clave de administrador (la primera vez se crea) */
 async function panelLogin2(code,pin,msg){const fam=normCode(code);if(fam.length!==16)throw new Error("El código tiene 16 letras y números.");
   if(String(pin||"").length<4)throw new Error("La clave tiene que tener al menos 4 caracteres.");
-  msg("Conectando…");await fbStart();const ref=FS.doc("families/"+fam);const d=await ref.get({source:"server"});
+  msg("Conectando…");await fbStart();const d=await FS.doc("families/"+fam).get({source:"server"});
   if(!d.exists)throw new Error("No existe un grupo con ese código.");
-  const h=await sha256(fam+":"+pin);const cur=d.data().adminPin;
-  if(!cur){await ref.set({adminPin:h},{merge:true});msg("Clave del panel creada.");}
-  else if(cur!==h)throw new Error("Clave de administrador incorrecta.");
-  CLOUD={fam,name:"Panel PC",dev:devId(),share:false,panel:true};saveCloud();msg("¡Listo!");setTimeout(()=>location.reload(),500);}
+  const prev=CLOUD;CLOUD={fam,name:"Panel PC",dev:devId(),share:false,panel:true};
+  try{const created=await becomeAdmin(pin);msg(created?"Clave de administrador creada.":"Clave correcta.");}catch(e){CLOUD=prev;throw e;}
+  saveCloud();msg("¡Listo!");setTimeout(()=>location.reload(),500);}
 function cloudLeave(){confirmBox("¿Desconectar este dispositivo del grupo? Los datos del grupo no se borran; en este dispositivo queda una copia para seguir usándola sin conexión.").then(ok=>{if(!ok)return;
   lsSave();if(devCol&&CLOUD)devCol.doc(CLOUD.dev).delete().catch(()=>{});CLOUD=null;saveCloud();cloudToNative();setTimeout(()=>location.reload(),400);});}
 function cloudCard(){if(!cloudOK())return"";
@@ -401,6 +423,7 @@ function cloudCard(){if(!cloudOK())return"";
   return `<div class="card"><h2>☁️ Compartir online</h2>
     <div class="cfgrow"><span>Estado</span><b>${S.online?"🟢 Online":"🟠 Sin señal (se sincroniza al volver)"}</b></div>
     ${CLOUD.panel?`<div class="cfgrow"><span>Acceso</span><b>🖥️ Panel de administrador</b></div>`:`<div class="cfgrow"><span>Este dispositivo</span><span style="display:flex;gap:6px;align-items:center"><b>${esc(CLOUD.name||"(sin nombre)")}</b><button class="btn sec sm" data-act="cloudName">✏️</button></span></div>`}
+    ${CLOUD.panel?"":`<div class="cfgrow"><span>Permisos</span>${S.isAdmin?`<b>⭐ Administrador: edita todo</b>`:`<span style="display:flex;gap:6px;align-items:center"><span class="t2">Edita solo lo suyo</span><button class="btn sec sm" data-act="beAdmin">Soy administrador</button></span>`}</div>`}
     <div class="cfgrow"><span>Código del grupo</span><b style="font-family:monospace;letter-spacing:.5px">${fmtCode(CLOUD.fam)}</b></div>
     ${CLOUD.panel?"":`<div class="toggle" style="margin:8px 0"><div><div style="font-weight:600">Compartir mi ubicación</div><div class="t2">Cada 1 min en movimiento y cada 15 min quieto, aunque la app esté cerrada</div></div><label class="sw"><input type="checkbox" id="cloudShare" ${CLOUD.share!==false?"checked":""}><i></i></label></div>`}
     <div class="grid2"><button class="btn sm" data-act="cloudInvite">📤 Invitar</button><button class="btn sec sm" data-act="goTab" data-t="devs">👥 Ver ubicaciones</button></div>
@@ -530,7 +553,10 @@ function dbErr(e){
 async function put(kind,obj){
   if(S.mode==="db"){
     const col=kind==="v"?vCol:kind==="e"?eCol:kind==="s"?sCol:fCol;
-    if(S.cloud){col.doc(obj.id).set(JSON.parse(JSON.stringify(obj))).catch(dbErr);return true;}
+    if(S.cloud){const arr=kind==="v"?S.vehicles:kind==="e"?S.expenses:kind==="s"?S.stations:S.fills;const ex=arr.find(x=>x.id===obj.id);
+      if(ex&&!canEdit(ex)){denyMsg(ex);return false;}
+      if(OWNED[kind]){obj.ownerUid=ex?(ex.ownerUid||FB_UID):FB_UID;obj.ownerName=ex?(ex.ownerName||CLOUD.name||""):(CLOUD.name||"");}
+      col.doc(obj.id).set(JSON.parse(JSON.stringify(obj))).catch(dbErr);return true;}
     try{await col.doc(obj.id).set(obj);return true;}
     catch(e){if(e&&e.code==="unavailable"){await new Promise(r=>setTimeout(r,500+Math.random()*700));try{await col.doc(obj.id).set(obj);return true;}catch(e2){dbErr(e2);return false;}}dbErr(e);return false;}
   }
@@ -538,7 +564,8 @@ async function put(kind,obj){
   if(i>=0)arr[i]=obj;else arr.push(obj);lsSave();render();return true;
 }
 async function del(kind,id){
-  if(S.mode==="db"){const col=kind==="v"?vCol:kind==="e"?eCol:kind==="s"?sCol:fCol;if(S.cloud){col.doc(id).delete().catch(dbErr);return true;}try{await col.doc(id).delete();return true;}catch(e){dbErr(e);return false;}}
+  if(S.mode==="db"){const col=kind==="v"?vCol:kind==="e"?eCol:kind==="s"?sCol:fCol;if(S.cloud){const arr=kind==="v"?S.vehicles:kind==="e"?S.expenses:kind==="s"?S.stations:S.fills;const ex=arr.find(x=>x.id===id);
+      if(ex&&!canEdit(ex)){denyMsg(ex);return false;}col.doc(id).delete().catch(dbErr);return true;}try{await col.doc(id).delete();return true;}catch(e){dbErr(e);return false;}}
   if(kind==="v")S.vehicles=S.vehicles.filter(x=>x.id!==id);else if(kind==="s")S.stations=S.stations.filter(x=>x.id!==id);else if(kind==="e")S.expenses=S.expenses.filter(x=>x.id!==id);else S.fills=S.fills.filter(x=>x.id!==id);
   lsSave();render();return true;
 }
@@ -660,7 +687,7 @@ function fillRow(f,st){
   return `<div class="row" data-act="editFill" data-id="${esc(f.id)}" style="cursor:pointer">
     <div class="ico">${esc(v?v.icon||"🚗":"⛽")}</div>
     <div class="grow"><div class="t1">${fmtDate(f.date)}${S.sel==="all"&&v?" · "+esc(v.name):""}</div>
-    <div class="t2">${nf2.format(f.qty||0)} ${u} · ${nf0.format(f.odo||0)} km${f.station?" · "+esc(f.station):""}${f.loc?" 📍":""}${f.hasPhoto?` <span data-act="viewPhoto" data-id="${esc(f.id)}" style="cursor:pointer">📷</span>`:""}</div>
+    <div class="t2">${nf2.format(f.qty||0)} ${u} · ${nf0.format(f.odo||0)} km${f.station?" · "+esc(f.station):""}${ownerTxt(f)}${f.loc?" 📍":""}${f.hasPhoto?` <span data-act="viewPhoto" data-id="${esc(f.id)}" style="cursor:pointer">📷</span>`:""}</div>
     <div style="margin-top:3px">${seg?`<span class="badge">${cFmt(seg.kmU,u)}</span>`:f.full?"":`<span class="badge gray">parcial</span>`}</div></div>
     <div class="amt"><b>${money(f.total)}</b><span class="t2">${money2(f.price)}/${u}</span></div></div>`;
 }
@@ -1073,7 +1100,7 @@ function expRow(x){
   return `<div class="row" data-act="editExp" data-id="${esc(x.id)}" style="cursor:pointer">
     <div class="ico">${c.i}</div>
     <div class="grow"><div class="t1">${fmtDate(x.date)} · ${esc(c.n)}${S.sel==="all"&&v?" · "+esc(v.name):""}</div>
-    <div class="t2">${sub||"&nbsp;"}${x.hasPhoto?` <span data-act="viewPhoto" data-id="${esc(x.id)}" style="cursor:pointer">📷</span>`:""}</div></div>
+    <div class="t2">${sub||"&nbsp;"}${ownerTxt(x)}${x.hasPhoto?` <span data-act="viewPhoto" data-id="${esc(x.id)}" style="cursor:pointer">📷</span>`:""}</div></div>
     <div class="amt"><b>${money(x.amount)}</b><span class="t2">${esc(c.n)}</span></div></div>`;
 }
 function selExpenses(){return S.sel==="all"?S.expenses:S.expenses.filter(x=>x.vehicleId===S.sel);}
@@ -1484,6 +1511,8 @@ document.addEventListener("change",e=>{
   if(e.target.id==="tripAuto"){try{APP.setAutoTrips(e.target.checked);}catch(err){}setTimeout(render,400);toast(e.target.checked?"Detección automática activada":"Detección automática desactivada");}
   if(e.target.id==="tripDetVeh"||e.target.id==="tripCurVeh"){const v=vOrMode(e.target.value);if(!v)return;let ok=false;
     try{ok=APP.setTripVehicle(e.target.dataset.id,v.id,v.name);}catch(err){}
+    const rt=(S.rtrips||[]).find(x=>x.id===e.target.dataset.id);
+    if(S.cloud&&rt&&!S.isAdmin&&rt.ownerUid&&rt.ownerUid!==FB_UID){toast(`Este viaje es de ${rt.devName||"otro dispositivo"}: solo lo puede cambiar esa persona o el administrador`);TRIP_CUR=null;render();return;}
     if(tIdxCol&&e.target.id==="tripDetVeh"){tIdxCol.doc(e.target.dataset.id).set({id:e.target.dataset.id,vehicleId:v.id,vehicleName:v.name},{merge:true}).catch(()=>{});ok=true;}
     TRIP_CUR=null;TRIPS_CACHE=null;toast(ok?`Viaje asignado a ${v.name}`:"No se pudo cambiar el vehículo");render();return;}
   if(e.target.id==="cloudShare"&&CLOUD){CLOUD.share=e.target.checked;saveCloud();cloudToNative();if(devCol)devCol.doc(CLOUD.dev).set({share:CLOUD.share,name:CLOUD.name},{merge:true}).catch(()=>{});
@@ -1687,7 +1716,7 @@ async function photoPutLocal(id,data){const db=await photoDB();return new Promis
 async function photoGet(id){const l=await photoGetLocal(id);if(l||!phCol)return l;
   try{const d=await phCol.doc(id).get();if(d.exists&&d.data().d){const x=d.data().d;photoPutLocal(id,x).catch(()=>{});return x;}}catch(e){}return null;}
 async function photoPut(id,data){const r=await photoPutLocal(id,data);if(phCol)cloudPhotoUp(id,data);return r;}
-async function cloudPhotoUp(id,data){try{const small=await shrinkDataUrl(data,1100,0.7);await phCol.doc(id).set({d:small,t:Date.now()});return true;}catch(e){return false;}}
+async function cloudPhotoUp(id,data){try{const small=await shrinkDataUrl(data,1100,0.7);await phCol.doc(id).set({d:small,t:Date.now(),ownerUid:FB_UID});return true;}catch(e){return false;}}
 function shrinkDataUrl(src,max,q){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement("canvas");
   c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);res(c.toDataURL("image/jpeg",q));};im.onerror=rej;im.src=src;});}
 async function photoDel(id){try{const db=await photoDB();await new Promise(res=>{const t=db.transaction("fotos","readwrite");t.objectStore("fotos").delete(id);t.oncomplete=()=>res();t.onerror=()=>res();});}catch(e){}
@@ -1870,6 +1899,7 @@ document.addEventListener("click",e=>{
     if(APP&&APP.shareFile)APP.shareFile(tripFileName(t,"kml"),k,"application/vnd.google-earth.kml+xml");else saveText(tripFileName(t,"kml"),k,"application/vnd.google-earth.kml+xml");}
   else if(act==="updNow"){doUpdate();}
   else if(act==="ghToken"){ghTokenForm();}
+  else if(act==="beAdmin"){adminSheet();}
   else if(act==="repoReload"){REPO=null;render();}
   else if(act==="relHide"){const id=a.dataset.id;confirmBox("¿Ocultar esta versión? El link de descarga deja de funcionar para ella y las apps no la van a ofrecer.").then(async ok=>{if(!ok)return;
     try{await gh("/repos/"+GH_REPO+"/releases/"+id,{method:"PATCH",body:{draft:true}});toast("Versión oculta");}catch(e){toast(e.message);}REPO=null;render();});}
@@ -1890,7 +1920,8 @@ document.addEventListener("click",e=>{
   else if(act==="tripPer"){S.prefs.tripPeriod=a.dataset.p;savePrefs();render();}
   else if(act==="tripPerms"){e.preventDefault();try{APP.requestTripPermissions();}catch(err){}}
   else if(act==="tripSettings"){e.preventDefault();try{APP.openAppSettings();}catch(err){}}
-  else if(act==="tripDel"){const id=a.dataset.id;confirmBox("¿Eliminar este viaje?").then(ok=>{if(!ok)return;try{APP.deleteTrip(id);}catch(err){}if(tIdxCol){tIdxCol.doc(id).set({id,deleted:true}).catch(()=>{});tPtsCol.doc(id).delete().catch(()=>{});}TRIPS_CACHE=null;S.tripId=null;MAPVIEW=null;render();toast("Viaje eliminado");});}
+  else if(act==="tripDel"){const id=a.dataset.id;const rt=(S.rtrips||[]).find(x=>x.id===id);
+    if(S.cloud&&rt&&!S.isAdmin&&rt.ownerUid&&rt.ownerUid!==FB_UID){toast(`Este viaje es de ${rt.devName||"otro dispositivo"}: no lo podés borrar`);return;}confirmBox("¿Eliminar este viaje?").then(ok=>{if(!ok)return;try{APP.deleteTrip(id);}catch(err){}if(tIdxCol){tIdxCol.doc(id).set({id,deleted:true,ownerUid:(rt&&rt.ownerUid)||FB_UID}).catch(()=>{});tPtsCol.doc(id).delete().catch(()=>{});}TRIPS_CACHE=null;S.tripId=null;MAPVIEW=null;render();toast("Viaje eliminado");});}
   else if(act==="importPending"&&S.pending)showImport(S.pending.map(c=>({...c,fills:c.fills.slice()})),true);
 });
 
